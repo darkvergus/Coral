@@ -1,9 +1,7 @@
 ﻿using Coral.Managed.Interop;
-
 using System;
-using System.Collections.Generic;
 using System.Collections.Concurrent;
-using System.Diagnostics;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -13,48 +11,17 @@ namespace Coral.Managed;
 
 using static ManagedHost;
 
-internal enum ManagedType
-{
-	Unknown,
-
-	SByte,
-	Byte,
-	Short,
-	UShort,
-	Int,
-	UInt,
-	Long,
-	ULong,
-
-	Float,
-	Double,
-
-	Bool,
-
-	String,
-
-	Pointer
-};
-
 internal static class ManagedObject
 {
 
-	public readonly struct MethodKey : IEquatable<MethodKey>
+	public readonly struct MethodKey(Type inType, string inName, ManagedType[] inTypes, int inParameterCount, BindingFlags inFlags)
+		: IEquatable<MethodKey>
 	{
-		public readonly Type DeclaringType;
-		public readonly BindingFlags Flags;
-		public readonly string Name;
-		public readonly ManagedType[] Types;
-		public readonly int ParameterCount;
-
-		public MethodKey(Type InType, string InName, ManagedType[] InTypes, int InParameterCount, BindingFlags InFlags)
-		{
-			DeclaringType = InType;
-			Flags = InFlags;
-			Name = InName;
-			Types = InTypes;
-			ParameterCount = InParameterCount;
-		}
+		public readonly Type DeclaringType = inType;
+		public readonly BindingFlags Flags = inFlags;
+		public readonly string Name = inName;
+		public readonly ManagedType[] Types = inTypes;
+		public readonly int ParameterCount = inParameterCount;
 
 		public override bool Equals([NotNullWhen(true)] object? obj) => obj is MethodKey other && Equals(other);
 
@@ -62,12 +29,16 @@ internal static class ManagedObject
 		{
 			if (DeclaringType != other.DeclaringType || Flags != other.Flags || Name != other.Name
 				|| ParameterCount != other.ParameterCount || Types.Length != other.Types.Length)
+			{
 				return false;
+			}
 
 			for (int i = 0; i < Types.Length; i++)
 			{
 				if (Types[i] != other.Types[i])
+				{
 					return false;
+				}
 			}
 
 			return ParameterCount == other.ParameterCount;
@@ -83,8 +54,11 @@ internal static class ManagedObject
 				hash = hash * 23 + DeclaringType.GetHashCode();
 				hash = hash * 23 + Flags.GetHashCode();
 				hash = hash * 23 + Name.GetHashCode();
-				foreach (var type in Types)
+				foreach (ManagedType type in Types)
+				{
 					hash = hash * 23 + type.GetHashCode();
+				}
+
 				hash = hash * 23 + ParameterCount.GetHashCode();
 
 				return hash;
@@ -97,27 +71,34 @@ internal static class ManagedObject
 
 	internal static void RemoveContext(AssemblyLoadContext context)
 	{
-		foreach (var entry in s_CachedMethods)
+		foreach (KeyValuePair<MethodKey, MethodInfo> entry in s_CachedMethods)
 		{
 			if (ReflectionCacheContext.References(entry.Key.DeclaringType, context)
 				|| ReflectionCacheContext.References(entry.Value, context))
+			{
 				s_CachedMethods.TryRemove(entry.Key, out _);
+			}
 		}
 	}
 
-	static string TypeNameOrNull(Type? InType) {
+	private static string TypeNameOrNull(Type? InType)
+	{
 		if (InType != null) {
-			return InType.FullName != null ? InType.FullName : "<null>";
+			return InType.FullName ?? "<null>";
 		}
-		else return "<null>";
+
+		return "<null>";
 	}
 
-	static string NativeStringOrNull(NativeString? InString) {
-		if (InString == null) return "<null>";
+	private static string NativeStringOrNull(NativeString? InString) {
+		if (InString == null)
+		{
+			return "<null>";
+		}
 
 		string? ret = InString.ToString();
 
-		return ret != null ? ret : "<null>";
+		return ret ?? "<null>";
 	}
 
 	[UnmanagedCallersOnly]
@@ -125,7 +106,7 @@ internal static class ManagedObject
 	{
 		try
 		{
-			if (!TypeInterface.s_CachedTypes.TryGetValue(InTypeID, out var type))
+			if (!TypeInterface.s_CachedTypes.TryGetValue(InTypeID, out Type? type))
 			{
 				LogMessage($"Failed to find type with id '{InTypeID}'.", MessageLevel.Error);
 				return IntPtr.Zero;
@@ -133,7 +114,7 @@ internal static class ManagedObject
 
 			ConstructorInfo? constructor = null;
 
-			var currentType = type;
+			Type? currentType = type;
 			while (currentType != null)
 			{
 				ReadOnlySpan<ConstructorInfo> constructors = currentType.GetConstructors(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
@@ -141,7 +122,9 @@ internal static class ManagedObject
 				constructor = TypeInterface.FindSuitableMethod(".ctor", InParameterTypes, InParameterCount, constructors);
 
 				if (constructor != null)
+				{
 					break;
+				}
 
 				currentType = currentType.BaseType;
 			}
@@ -152,7 +135,7 @@ internal static class ManagedObject
 				return IntPtr.Zero;
 			}
 
-			var parameters = Marshalling.MarshalParameterArray(InParameters, InParameterCount, constructor);
+			object?[]? parameters = Marshalling.MarshalParameterArray(InParameters, InParameterCount, constructor);
 
 			object? result = null;
 
@@ -167,7 +150,9 @@ internal static class ManagedObject
 				result = TypeInterface.CreateInstance(type);
 
 				if (currentType != type)
+				{
 					constructor.Invoke(result, parameters);
+				}
 			}
 			else
 			{
@@ -179,7 +164,7 @@ internal static class ManagedObject
 				LogMessage($"Failed to instantiate type {TypeNameOrNull(type)}.", MessageLevel.Error);
 			}
 
-			var handle = GCHandle.Alloc(result, InWeakRef ? GCHandleType.Weak : GCHandleType.Normal);
+			GCHandle handle = GCHandle.Alloc(result, InWeakRef ? GCHandleType.Weak : GCHandleType.Normal);
 #if DEBUG
 			AssemblyLoader.RegisterHandle(type.Assembly, handle);
 #endif
@@ -193,11 +178,11 @@ internal static class ManagedObject
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe IntPtr CopyObject(IntPtr InObjectHandle)
+	internal static IntPtr CopyObject(IntPtr InObjectHandle)
 	{
 		try
 		{
-			var target = GCHandle.FromIntPtr(InObjectHandle).Target;
+			object? target = GCHandle.FromIntPtr(InObjectHandle).Target;
 
 			if (target == null)
 			{
@@ -205,9 +190,9 @@ internal static class ManagedObject
 				return IntPtr.Zero;
 			}
 
-			var handle = GCHandle.Alloc(target, GCHandleType.Normal);
+			GCHandle handle = GCHandle.Alloc(target, GCHandleType.Normal);
 #if DEBUG
-			var type = target.GetType();
+			Type type = target.GetType();
 			AssemblyLoader.RegisterHandle(type.Assembly, handle);
 #endif
 			return GCHandle.ToIntPtr(handle);
@@ -226,7 +211,7 @@ internal static class ManagedObject
 		{
 			GCHandle handle = GCHandle.FromIntPtr(InObjectHandle);
 #if DEBUG
-			var type = handle.Target?.GetType();
+			Type? type = handle.Target?.GetType();
 			if (type is not null) {
 				AssemblyLoader.DeregisterHandle(type.Assembly, handle);
 			}
@@ -243,24 +228,24 @@ internal static class ManagedObject
 	{
 		MethodInfo? methodInfo = null;
 
-		var parameterTypes = new ManagedType[InParameterCount];
+		ManagedType[] parameterTypes = new ManagedType[InParameterCount];
 
-		if (InMethodName == null) return null;
-
-		unsafe
+		if (InMethodName == null)
 		{
-			fixed (ManagedType* parameterTypesPtr = parameterTypes)
-			{
-				ulong size = sizeof(ManagedType) * (ulong)InParameterCount;
-				Buffer.MemoryCopy(InParameterTypes, parameterTypesPtr, size, size);
-			}
+			return null;
 		}
 
-		var methodKey = new MethodKey(InType, InMethodName, parameterTypes, InParameterCount, InBindingFlags);
+		fixed (ManagedType* parameterTypesPtr = parameterTypes)
+		{
+			ulong size = sizeof(ManagedType) * (ulong)InParameterCount;
+			Buffer.MemoryCopy(InParameterTypes, parameterTypesPtr, size, size);
+		}
+
+		MethodKey methodKey = new(InType, InMethodName, parameterTypes, InParameterCount, InBindingFlags);
 
 		if (!s_CachedMethods.TryGetValue(methodKey, out methodInfo))
 		{
-			List<MethodInfo> methods = new(InType.GetMethods(InBindingFlags));
+			List<MethodInfo> methods = [.. InType.GetMethods(InBindingFlags)];
 
 			Type? baseType = InType.BaseType;
 			while (baseType != null)
@@ -288,13 +273,13 @@ internal static class ManagedObject
 	{
 		try
 		{
-			if (!TypeInterface.s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!TypeInterface.s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
 			{
 				LogMessage($"Cannot invoke method {NativeStringOrNull(InMethodName)} on a null type.", MessageLevel.Error);
 				return;
 			}
 			
-			var methodInfo = TryGetMethodInfo(type, InMethodName, InParameterTypes, InParameterCount, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+			MethodInfo? methodInfo = TryGetMethodInfo(type, InMethodName, InParameterTypes, InParameterCount, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
 
 			if (methodInfo == null)
 			{
@@ -302,7 +287,7 @@ internal static class ManagedObject
 				return;
 			}
 
-			var parameters = Marshalling.MarshalParameterArray(InParameters, InParameterCount, methodInfo);
+			object?[]? parameters = Marshalling.MarshalParameterArray(InParameters, InParameterCount, methodInfo);
 
 			methodInfo.Invoke(null, parameters);
 		}
@@ -317,13 +302,13 @@ internal static class ManagedObject
 	{
 		try
 		{
-			if (!TypeInterface.s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!TypeInterface.s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
 			{
 				LogMessage($"Cannot invoke method {NativeStringOrNull(InMethodName)} on a null type.", MessageLevel.Error);
 				return;
 			}
 
-			var methodInfo = TryGetMethodInfo(type, InMethodName, InParameterTypes, InParameterCount, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+			MethodInfo? methodInfo = TryGetMethodInfo(type, InMethodName, InParameterTypes, InParameterCount, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
 
 			if (methodInfo == null)
 			{
@@ -331,12 +316,14 @@ internal static class ManagedObject
 				return;
 			}
 
-			var methodParameters = Marshalling.MarshalParameterArray(InParameters, InParameterCount, methodInfo);
+			object?[]? methodParameters = Marshalling.MarshalParameterArray(InParameters, InParameterCount, methodInfo);
 
 			object? value = methodInfo.Invoke(null, methodParameters);
 
 			if (value == null)
+			{
 				return;
+			}
 
 			Marshalling.MarshalReturnValue(null, value, methodInfo, InResultStorage);
 		}
@@ -351,7 +338,7 @@ internal static class ManagedObject
 	{
 		try
 		{
-			var target = GCHandle.FromIntPtr(InObjectHandle).Target;
+			object? target = GCHandle.FromIntPtr(InObjectHandle).Target;
 
 			if (target == null)
 			{
@@ -359,9 +346,9 @@ internal static class ManagedObject
 				return;
 			}
 
-			var targetType = target.GetType();
+			Type targetType = target.GetType();
 
-			var methodInfo = TryGetMethodInfo(targetType, InMethodName, InParameterTypes, InParameterCount, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+			MethodInfo? methodInfo = TryGetMethodInfo(targetType, InMethodName, InParameterTypes, InParameterCount, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
 			if (methodInfo == null)
 			{
@@ -369,13 +356,13 @@ internal static class ManagedObject
 				return;
 			}
 
-			var parameters = Marshalling.MarshalParameterArray(InParameters, InParameterCount, methodInfo);
+			object?[]? parameters = Marshalling.MarshalParameterArray(InParameters, InParameterCount, methodInfo);
 
 			methodInfo.Invoke(target, parameters);
 		}
 		catch (Exception ex)
 		{
-			HandleException(new Exception($"Failed to InvokeMethod {NativeStringOrNull(InMethodName)}", ex));
+			HandleException(new($"Failed to InvokeMethod {NativeStringOrNull(InMethodName)}", ex));
 		}
 	}
 	
@@ -384,7 +371,7 @@ internal static class ManagedObject
 	{
 		try
 		{
-			var target = GCHandle.FromIntPtr(InObjectHandle).Target;
+			object? target = GCHandle.FromIntPtr(InObjectHandle).Target;
 
 			if (target == null)
 			{
@@ -392,9 +379,9 @@ internal static class ManagedObject
 				return;
 			}
 
-			var targetType = target.GetType();
+			Type targetType = target.GetType();
 
-			var methodInfo = TryGetMethodInfo(targetType, InMethodName, InParameterTypes, InParameterCount, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+			MethodInfo? methodInfo = TryGetMethodInfo(targetType, InMethodName, InParameterTypes, InParameterCount, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
 			if (methodInfo == null)
 			{
@@ -402,12 +389,14 @@ internal static class ManagedObject
 				return;
 			}
 
-			var methodParameters = Marshalling.MarshalParameterArray(InParameters, InParameterCount, methodInfo);
+			object?[]? methodParameters = Marshalling.MarshalParameterArray(InParameters, InParameterCount, methodInfo);
 			
 			object? value = methodInfo.Invoke(target, methodParameters);
 
 			if (value == null)
+			{
 				return;
+			}
 
 			Marshalling.MarshalReturnValue(target, value, methodInfo, InResultStorage);
 		}
@@ -422,7 +411,7 @@ internal static class ManagedObject
 	{
 		try
 		{
-			var target = GCHandle.FromIntPtr(InTarget).Target;
+			object? target = GCHandle.FromIntPtr(InTarget).Target;
 
 			if (target == null)
 			{
@@ -430,8 +419,8 @@ internal static class ManagedObject
 				return;
 			}
 
-			var targetType = target.GetType();
-			var fieldInfo = targetType.GetField(InFieldName!, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+			Type targetType = target.GetType();
+			FieldInfo? fieldInfo = targetType.GetField(InFieldName!, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
 			if (fieldInfo == null)
 			{
@@ -483,7 +472,7 @@ internal static class ManagedObject
 	{
 		try
 		{
-			var target = GCHandle.FromIntPtr(InTarget).Target;
+			object? target = GCHandle.FromIntPtr(InTarget).Target;
 
 			if (target == null)
 			{
@@ -491,8 +480,8 @@ internal static class ManagedObject
 				return;
 			}
 
-			var targetType = target.GetType();
-			var fieldInfo = targetType.GetField(InFieldName!, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+			Type targetType = target.GetType();
+			FieldInfo? fieldInfo = targetType.GetField(InFieldName!, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
 			if (fieldInfo == null)
 			{
@@ -514,7 +503,7 @@ internal static class ManagedObject
 	{
 		try
 		{
-			var target = GCHandle.FromIntPtr(InTarget).Target;
+			object? target = GCHandle.FromIntPtr(InTarget).Target;
 
 			if (target == null)
 			{
@@ -522,8 +511,8 @@ internal static class ManagedObject
 				return;
 			}
 
-			var targetType = target.GetType();
-			var propertyInfo = targetType.GetProperty(InPropertyName!, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+			Type targetType = target.GetType();
+			PropertyInfo? propertyInfo = targetType.GetProperty(InPropertyName!, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 		
 			if (propertyInfo == null)
 			{
@@ -551,7 +540,7 @@ internal static class ManagedObject
 	{
 		try
 		{
-			var target = GCHandle.FromIntPtr(InTarget).Target;
+			object? target = GCHandle.FromIntPtr(InTarget).Target;
 
 			if (target == null)
 			{
@@ -559,8 +548,8 @@ internal static class ManagedObject
 				return;
 			}
 
-			var targetType = target.GetType();
-			var propertyInfo = targetType.GetProperty(InPropertyName!, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+			Type targetType = target.GetType();
+			PropertyInfo? propertyInfo = targetType.GetProperty(InPropertyName!, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
 			if (propertyInfo == null)
 			{
@@ -587,11 +576,11 @@ internal static class ManagedObject
 	{
 		try
 		{
-			var target = GCHandle.FromIntPtr(InTarget).Target;
+			object? target = GCHandle.FromIntPtr(InTarget).Target;
 
 			if (target == null)
 			{
-				LogMessage($"Cannot get type of object. Target was null.", MessageLevel.Error);
+				LogMessage("Cannot get type of object. Target was null.", MessageLevel.Error);
 				return;
 			}
 

@@ -1,5 +1,4 @@
 ﻿using Coral.Managed.Interop;
-
 using System;
 using System.Runtime.InteropServices;
 
@@ -14,9 +13,13 @@ internal static class GarbageCollector
 		try
 		{
 			if (InGeneration < 0)
+			{
 				GC.Collect();
+			}
 			else
+			{
 				GC.Collect(InGeneration, InCollectionMode, InBlocking, InCompacting);
+			}
 		}
 		catch (Exception ex)
 		{

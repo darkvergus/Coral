@@ -1,5 +1,4 @@
 ﻿using Coral.Managed.Interop;
-
 using System;
 using System.Linq;
 using System.Reflection;
@@ -11,20 +10,20 @@ public static class Marshalling
 {
 #pragma warning disable 0649
 	// This needs to map to Coral::Array, hence the unused ArrayHandle
-	struct ValueArrayContainer
+	private struct ValueArrayContainer
 	{
 		public IntPtr Data;
 		public IntPtr ArrayHandle;
 		public int Length;
-	};
+	}
 
 	// This needs to map to Coral::Array, hence the unused ArrayHandle
-	struct ObjectArrayContainer
+	private struct ObjectArrayContainer
 	{
 		public IntPtr Data;
 		public IntPtr ArrayHandle;
 		public int Length;
-	};
+	}
 
 	private struct ArrayObject
 	{
@@ -36,7 +35,9 @@ public static class Marshalling
 	public static void MarshalReturnValue(object? InTarget, object? InValue, MemberInfo? InMemberInfo, IntPtr OutValue)
 	{
 		if (InMemberInfo == null)
+		{
 			return;
+		}
 
 		Type? type = null;
 
@@ -53,9 +54,9 @@ public static class Marshalling
 			type = methodInfo.ReturnType;
 		}
 
-		if (type != null && type.IsSZArray)
+		if (type is {IsSZArray: true})
 		{
-			var fieldArray = ArrayStorage.GetFieldArray(InTarget, InValue, InMemberInfo);
+			GCHandle? fieldArray = ArrayStorage.GetFieldArray(InTarget, InValue, InMemberInfo);
 			int length = (InValue as Array)?.Length ?? 0;
 
 			if (fieldArray != null)
@@ -78,7 +79,7 @@ public static class Marshalling
 		}
 		else if (type == typeof(bool) && InValue != null)
 		{
-			Bool32 value = (Bool32) (bool) InValue;
+			Bool32 value = (bool) InValue;
 			Marshal.StructureToPtr(value, OutValue, false);
 		}
 		else if (type == typeof(NativeString) && InValue != null)
@@ -86,7 +87,7 @@ public static class Marshalling
 			NativeString nativeString = (NativeString) InValue;
 			Marshal.StructureToPtr((NativeString) InValue, OutValue, false);
 		}
-		else if (type != null && type.IsPointer)
+		else if (type is {IsPointer: true})
 		{
 			unsafe
 			{
@@ -104,7 +105,7 @@ public static class Marshalling
 		else if (type != null)
 		{
 			int valueSize = type.IsEnum ? Marshal.SizeOf(Enum.GetUnderlyingType(type)) : Marshal.SizeOf(type);
-			var handle = GCHandle.Alloc(InValue, GCHandleType.Pinned);
+			GCHandle handle = GCHandle.Alloc(InValue, GCHandleType.Pinned);
 
 			unsafe
 			{
@@ -113,23 +114,28 @@ public static class Marshalling
 
 			handle.Free();
 		}
-		else throw new ArgumentNullException("InMemberInfo:Type");
+		else
+		{
+			throw new ArgumentNullException("InMemberInfo:Type");
+		}
 	}
 
 	public static object? MarshalArray(IntPtr InArray, Type? InElementType)
 	{
 		if (InElementType == null)
+		{
 			return null;
+		}
 
 		Array? result;
 
 		if (InElementType.IsValueType)
 		{
-			var arrayContainer = MarshalPointer<ValueArrayContainer>(InArray);
+			ValueArrayContainer arrayContainer = MarshalPointer<ValueArrayContainer>(InArray);
 
 			if (ArrayStorage.HasFieldArray(null, null))
 			{
-				var fieldArray = ArrayStorage.GetFieldArray(null, null, null);
+				GCHandle? fieldArray = ArrayStorage.GetFieldArray(null, null, null);
 
 				if (arrayContainer.Data == fieldArray!.Value.AddrOfPinnedObject())
 				{
@@ -139,24 +145,25 @@ public static class Marshalling
 
 			result = Array.CreateInstance(InElementType, arrayContainer.Length);
 
-			int elementSize = Marshal.SizeOf(InElementType);
+			bool isBool = InElementType == typeof(bool);
+			int elementSize = isBool ? sizeof(int) : Marshal.SizeOf(InElementType);
 
 			unsafe
 			{
 				for (int i = 0; i < arrayContainer.Length; i++)
 				{
-					IntPtr source = (IntPtr)(((byte*)arrayContainer.Data.ToPointer()) + (i * elementSize));
-					result.SetValue(Marshal.PtrToStructure(source, InElementType), i);
+					IntPtr source = (IntPtr)((byte*)arrayContainer.Data.ToPointer() + (i * elementSize));
+					result.SetValue(isBool ? Marshal.ReadInt32(source) != 0 : Marshal.PtrToStructure(source, InElementType), i);
 				}
 			}
 		}
 		else
 		{
-			var arrayContainer = MarshalPointer<ObjectArrayContainer>(InArray);
+			ObjectArrayContainer arrayContainer = MarshalPointer<ObjectArrayContainer>(InArray);
 
 			if (ArrayStorage.HasFieldArray(null, null))
 			{
-				var fieldArray = ArrayStorage.GetFieldArray(null, null, null);
+				GCHandle? fieldArray = ArrayStorage.GetFieldArray(null, null, null);
 
 				if (arrayContainer.Data == fieldArray!.Value.AddrOfPinnedObject())
 				{
@@ -170,9 +177,9 @@ public static class Marshalling
 			{
 				for (int i = 0; i < arrayContainer.Length; i++)
 				{
-					IntPtr source = (IntPtr)(((byte*)arrayContainer.Data.ToPointer()) + (i * Marshal.SizeOf<ArrayObject>()));
-					var managedObject = MarshalPointer<ArrayObject>(source);
-					var target = GCHandle.FromIntPtr(managedObject.Handle).Target;
+					IntPtr source = (IntPtr)((byte*)arrayContainer.Data.ToPointer() + (i * Marshal.SizeOf<ArrayObject>()));
+					ArrayObject managedObject = MarshalPointer<ArrayObject>(source);
+					object? target = managedObject.Handle == IntPtr.Zero ? null : GCHandle.FromIntPtr(managedObject.Handle).Target;
 					result.SetValue(target, i);
 				}
 			}
@@ -225,7 +232,7 @@ public static class Marshalling
 	{
 		if (!InType.IsEnum)
 		{
-			throw new Exception($"Type is not an enum for marshal: {InType}");
+			throw new($"Type is not an enum for marshal: {InType}");
 		}
 		
 		switch (Marshal.SizeOf(InType.GetEnumUnderlyingType()))
@@ -247,26 +254,31 @@ public static class Marshalling
 				return Enum.ToObject(InType, byteValue);
 			
 			default:
-				throw new Exception($"Type is too large to be an enum for marshal: {InType}");
+				throw new($"Type is too large to be an enum for marshal: {InType}");
 		}
 	}
 
 	public static object? MarshalPointer(IntPtr InValue, Type InType)
 	{
 		if (InType.IsPointer || InType == typeof(IntPtr))
+		{
 			return InValue;
+		}
 
 		// NOTE(Peter): Marshal.PtrToStructure<bool> doesn't seem to work
 		//				instead we have to read it as a single byte and check the raw value
 		if (InType == typeof(bool))
+		{
 			return Marshal.PtrToStructure<byte>(InValue) > 0;
+		}
 
 		if (InType == typeof(string))
 		{
-			var nativeString = Marshal.PtrToStructure<NativeString>(InValue);
+			NativeString nativeString = Marshal.PtrToStructure<NativeString>(InValue);
 			return nativeString.ToString();
 		}
-		else if (InType == typeof(NativeString))
+
+		if (InType == typeof(NativeString))
 		{
 			return Marshal.PtrToStructure<NativeString>(InValue);
 		}
@@ -277,23 +289,25 @@ public static class Marshalling
 		}
 
 		if (InType.IsSZArray)
+		{
 			return MarshalArray(InValue, InType.GetElementType());
+		}
 
 		if (InType.IsGenericType)
 		{
 			if (InType == typeof(NativeArray<>).MakeGenericType(InType.GetGenericArguments().First()))
 			{
-				var elements = Marshal.ReadIntPtr(InValue, 0);
-				var elementCount = Marshal.ReadInt32(InValue, Marshal.SizeOf<IntPtr>());
-				var genericType = typeof(NativeArray<>).MakeGenericType(InType.GetGenericArguments().First());
+				IntPtr elements = Marshal.ReadIntPtr(InValue, 0);
+				int elementCount = Marshal.ReadInt32(InValue, Marshal.SizeOf<IntPtr>());
+				Type genericType = typeof(NativeArray<>).MakeGenericType(InType.GetGenericArguments().First());
 				return TypeInterface.CreateInstance(genericType, elements, elementCount);
 			}
 		}
 
 		if (InType.IsClass)
 		{
-			var handlePtr = Marshal.ReadIntPtr(InValue);
-			var handle = GCHandle.FromIntPtr(handlePtr);
+			IntPtr handlePtr = Marshal.ReadIntPtr(InValue);
+			GCHandle handle = GCHandle.FromIntPtr(handlePtr);
 			return handle.Target;
 		}
 
@@ -306,12 +320,16 @@ public static class Marshalling
 		try
 		{
 			if (InNativeArray == IntPtr.Zero || InLength == 0)
+			{
 				return [];
+			}
 
 			IntPtr[] result = new IntPtr[InLength];
 
 			for (int i = 0; i < InLength; i++)
+			{
 				result[i] = Marshal.ReadIntPtr(InNativeArray, i * Marshal.SizeOf<nint>());
+			}
 
 			return result;
 		}
@@ -325,14 +343,18 @@ public static class Marshalling
 	public static object?[]? MarshalParameterArray(IntPtr InNativeArray, int InLength, MethodBase? InMethodInfo)
 	{
 		if (InMethodInfo == null)
+		{
 			return null;
+		}
 
 		if (InNativeArray == IntPtr.Zero || InLength == 0)
+		{
 			return null;
+		}
 
-		var parameterInfos = InMethodInfo.GetParameters();
-		var parameterPointers = NativeArrayToIntPtrArray(InNativeArray, InLength);
-		var result = new object?[parameterPointers.Length];
+		ParameterInfo[] parameterInfos = InMethodInfo.GetParameters();
+		IntPtr[] parameterPointers = NativeArrayToIntPtrArray(InNativeArray, InLength);
+		object?[] result = new object?[parameterPointers.Length];
 
 		for (int i = 0; i < parameterPointers.Length; i++)
 		{
@@ -342,7 +364,7 @@ public static class Marshalling
 			}
 			catch (Exception ex)
 			{
-				ManagedHost.HandleException(new Exception($"Failed to marshal parameter[{i}] of type '{parameterInfos[i].ParameterType.Name}' with value: {parameterPointers[i]}", ex));
+				ManagedHost.HandleException(new($"Failed to marshal parameter[{i}] of type '{parameterInfos[i].ParameterType.Name}' with value: {parameterPointers[i]}", ex));
 				return [];
 			}
 		}

@@ -1,13 +1,8 @@
 using Coral.Managed.Interop;
-
 using System;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Threading;
 
 namespace Coral.Managed;
-
-internal enum MessageLevel { Trace = 1, Info = 2, Warning = 4, Error = 8 }
 
 internal static class ManagedHost
 {
@@ -36,7 +31,9 @@ internal static class ManagedHost
 		unsafe
 		{
 			if (s_ExceptionCallback == null)
+			{
 				return;
+			}
 
 			using NativeString message = InException.ToString();
 			s_ExceptionCallback(message);

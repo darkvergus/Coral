@@ -5,8 +5,6 @@
 
 namespace Coral.Managed;
 
-using static Coral.Managed.ManagedHost;
-
 /*public class NativeLogger : Microsoft.Build.Utilities.Logger
 {
     public override void Initialize(IEventSource src)

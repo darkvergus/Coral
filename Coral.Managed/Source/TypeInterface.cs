@@ -1,15 +1,12 @@
 ﻿using Coral.Managed.Interop;
-
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading;
 using System.Runtime.Loader;
+using System.Text;
 
 namespace Coral.Managed;
 
@@ -18,13 +15,13 @@ using static ManagedHost;
 internal static class TypeInterface
 {
 
-	internal readonly static UniqueIdList<Type> s_CachedTypes = new();
-	internal readonly static UniqueIdList<MethodInfo> s_CachedMethods = new();
-	internal readonly static UniqueIdList<FieldInfo> s_CachedFields = new();
-	internal readonly static UniqueIdList<PropertyInfo> s_CachedProperties = new();
-	internal readonly static UniqueIdList<ConstructorInfo> s_CachedConstructors = new();
-	internal readonly static UniqueIdList<EventInfo> s_CachedEvents = new();
-	internal readonly static UniqueIdList<Attribute> s_CachedAttributes = new();
+	internal static readonly UniqueIdList<Type> s_CachedTypes = new();
+	internal static readonly UniqueIdList<MethodInfo> s_CachedMethods = new();
+	internal static readonly UniqueIdList<FieldInfo> s_CachedFields = new();
+	internal static readonly UniqueIdList<PropertyInfo> s_CachedProperties = new();
+	internal static readonly UniqueIdList<ConstructorInfo> s_CachedConstructors = new();
+	internal static readonly UniqueIdList<EventInfo> s_CachedEvents = new();
+	internal static readonly UniqueIdList<Attribute> s_CachedAttributes = new();
 
 	internal static void RemoveContext(AssemblyLoadContext context)
 	{
@@ -42,8 +39,8 @@ internal static class TypeInterface
 
 	internal static Type? FindType(int InAssemblyLoadContextId, string? InTypeName)
 	{
-		var type = Type.GetType(InTypeName!,
-			(name) =>
+		Type? type = Type.GetType(InTypeName!,
+			name =>
 			{
 				AssemblyLoader.s_AssemblyContexts.TryGetValue(InAssemblyLoadContextId, out AssemblyLoadContext? alc);
 
@@ -84,16 +81,20 @@ internal static class TypeInterface
 	internal static unsafe T? FindSuitableMethod<T>(string? InMethodName, ManagedType* InParameterTypes, int InParameterCount, ReadOnlySpan<T> InMethods) where T : MethodBase
 	{
 		if (InMethodName == null)
+		{
 			return null;
+		}
 
 		T? result = null;
 
-		foreach (var methodInfo in InMethods)
+		foreach (T methodInfo in InMethods)
 		{
-			var methodParams = methodInfo.GetParameters();
+			ParameterInfo[] methodParams = methodInfo.GetParameters();
 
 			if (methodParams.Length != InParameterCount)
+			{
 				continue;
+			}
 
 			// Check if the method name matches the signature of methodInfo, if so we ignore the automatic type checking
 			if (InMethodName == methodInfo.ToString())
@@ -103,7 +104,9 @@ internal static class TypeInterface
 			}
 
 			if (methodInfo.Name != InMethodName)
+			{
 				continue;
+			}
 
 			int matchingTypes = 0;
 
@@ -145,7 +148,7 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!AssemblyLoader.TryGetAssembly(InAssemblyLoadContextId, InAssemblyId, out var assembly))
+			if (!AssemblyLoader.TryGetAssembly(InAssemblyLoadContextId, InAssemblyId, out Assembly? assembly))
 			{
 				LogMessage($"Couldn't get types for assembly '{InAssemblyId}', assembly not found.", MessageLevel.Error);
 				return;
@@ -160,10 +163,14 @@ internal static class TypeInterface
 			ReadOnlySpan<Type> assemblyTypes = assembly.GetTypes();
 
 			if (OutTypeCount != null)
+			{
 				*OutTypeCount = assemblyTypes.Length;
+			}
 
 			if (OutTypes == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < assemblyTypes.Length; i++)
 			{
@@ -177,12 +184,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe NativeString GetFullTypeName(int InType)
+	internal static NativeString GetFullTypeName(int InType)
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
+			{
 				return NativeString.Null();
+			}
 
 			return type.FullName;
 		}
@@ -194,12 +203,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe NativeString GetAssemblyQualifiedName(int InType)
+	internal static NativeString GetAssemblyQualifiedName(int InType)
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
+			{
 				return NativeString.Null();
+			}
 
 			return type.AssemblyQualifiedName;
 		}
@@ -215,8 +226,10 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || OutBaseType == null || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || OutBaseType == null || type == null)
+			{
 				return;
+			}
 
 			if (type.BaseType == null)
 			{
@@ -237,10 +250,12 @@ internal static class TypeInterface
     {
         try
         {
-            if (!s_CachedTypes.TryGetValue(InType, out var type) || OutCount == null || type == null)
-                return;
+            if (!s_CachedTypes.TryGetValue(InType, out Type? type) || OutCount == null || type == null)
+            {
+	            return;
+            }
 
-            var typeInterfaces = type.GetInterfaces();
+            Type[]? typeInterfaces = type.GetInterfaces();
             if (typeInterfaces == null)
             {
                 *OutCount = 0;
@@ -260,10 +275,12 @@ internal static class TypeInterface
     {
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || OutTypes == null || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || OutTypes == null || type == null)
+			{
 				return;
+			}
 
-            var typeInterfaces = type.GetInterfaces();
+			Type[]? typeInterfaces = type.GetInterfaces();
             if (typeInterfaces == null)
             {
                 return;
@@ -285,8 +302,10 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
+			{
 				return -1;
+			}
 
 			return Marshal.SizeOf(type);
 		}
@@ -298,12 +317,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe Bool32 IsTypeSubclassOf(int InType0, int InType1)
+	internal static Bool32 IsTypeSubclassOf(int InType0, int InType1)
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType0, out var type0) || type0 == null || !s_CachedTypes.TryGetValue(InType1, out var type1) || type1 == null)
+			if (!s_CachedTypes.TryGetValue(InType0, out Type? type0) || type0 == null || !s_CachedTypes.TryGetValue(InType1, out Type? type1) || type1 == null)
+			{
 				return false;
+			}
 
 			return type0.IsSubclassOf(type1);
 		}
@@ -315,12 +336,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe Bool32 IsTypeAssignableTo(int InType0, int InType1)
+	internal static Bool32 IsTypeAssignableTo(int InType0, int InType1)
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType0, out var type0) || type0 == null || !s_CachedTypes.TryGetValue(InType1, out var type1) || type1 == null)
+			if (!s_CachedTypes.TryGetValue(InType0, out Type? type0) || type0 == null || !s_CachedTypes.TryGetValue(InType1, out Type? type1) || type1 == null)
+			{
 				return false;
+			}
 
 			return type0.IsAssignableTo(type1);
 		}
@@ -332,12 +355,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe Bool32 IsTypeAssignableFrom(int InType0, int InType1)
+	internal static Bool32 IsTypeAssignableFrom(int InType0, int InType1)
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType0, out var type0) || type0 == null || !s_CachedTypes.TryGetValue(InType1, out var type1) || type1 == null)
+			if (!s_CachedTypes.TryGetValue(InType0, out Type? type0) || type0 == null || !s_CachedTypes.TryGetValue(InType1, out Type? type1) || type1 == null)
+			{
 				return false;
+			}
 
 			return type0.IsAssignableFrom(type1);
 		}
@@ -349,12 +374,33 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe Bool32 IsTypeSZArray(int InTypeID)
+	internal static Bool32 IsTypeInstantiable(int InTypeID)
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InTypeID, out var type))
+			if (!s_CachedTypes.TryGetValue(InTypeID, out Type? type) || type == null)
+			{
 				return false;
+			}
+
+			return type is {IsAbstract: false, ContainsGenericParameters: false};
+		}
+		catch (Exception e)
+		{
+			HandleException(e);
+			return false;
+		}
+	}
+
+	[UnmanagedCallersOnly]
+	internal static Bool32 IsTypeSZArray(int InTypeID)
+	{
+		try
+		{
+			if (!s_CachedTypes.TryGetValue(InTypeID, out Type? type))
+			{
+				return false;
+			}
 
 			if (type == null)
 			{
@@ -375,13 +421,17 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InTypeID, out var type) || type == null)
+			if (!s_CachedTypes.TryGetValue(InTypeID, out Type? type) || type == null)
+			{
 				return;
+			}
 
-			var elementType = type.GetElementType();
+			Type? elementType = type.GetElementType();
 
 			if (elementType == null)
+			{
 				*OutElementTypeID = 0;
+			}
 
 			*OutElementTypeID = s_CachedTypes.Add(elementType);
 		}
@@ -396,10 +446,12 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
+			{
 				return;
+			}
 
-			var bindingFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | (BindingFlags)InAdditionalFlags;
+			BindingFlags bindingFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | (BindingFlags)InAdditionalFlags;
 			ReadOnlySpan<MethodInfo> methods = type.GetMethods(bindingFlags);
 
 			if (methods.Length == 0)
@@ -411,7 +463,9 @@ internal static class TypeInterface
 			*InMethodCount = methods.Length;
 
 			if (InMethodArray == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < methods.Length; i++)
 			{
@@ -429,10 +483,12 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
+			{
 				return;
+			}
 
-			var bindingFlags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | (BindingFlags)InAdditionalFlags;
+			BindingFlags bindingFlags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | (BindingFlags)InAdditionalFlags;
 			ReadOnlySpan<FieldInfo> fields = type.GetFields(bindingFlags);
 
 			if (fields.Length == 0)
@@ -444,7 +500,9 @@ internal static class TypeInterface
 			*InFieldCount = fields.Length;
 
 			if (InFieldArray == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < fields.Length; i++)
 			{
@@ -462,10 +520,12 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
+			{
 				return;
+			}
 
-			var bindingFlags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | (BindingFlags)InAdditionalFlags;
+			BindingFlags bindingFlags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | (BindingFlags)InAdditionalFlags;
 			ReadOnlySpan<PropertyInfo> properties = type.GetProperties(bindingFlags);
 
 			if (properties.Length == 0)
@@ -477,7 +537,9 @@ internal static class TypeInterface
 			*InPropertyCount = properties.Length;
 
 			if (InPropertyArray == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < properties.Length; i++)
 			{
@@ -491,12 +553,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe Bool32 HasTypeAttribute(int InType, int InAttributeType)
+	internal static Bool32 HasTypeAttribute(int InType, int InAttributeType)
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || type == null || !s_CachedTypes.TryGetValue(InAttributeType, out var attributeType) || attributeType == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || type == null || !s_CachedTypes.TryGetValue(InAttributeType, out Type? attributeType) || attributeType == null)
+			{
 				return false;
+			}
 
 			return type.GetCustomAttribute(attributeType) != null;
 		}
@@ -512,10 +576,12 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
+			{
 				return;
+			}
 
-			var attributes = type.GetCustomAttributes().ToImmutableArray();
+			ImmutableArray<Attribute> attributes = [.. type.GetCustomAttributes()];
 
 			if (attributes.Length == 0)
 			{
@@ -526,11 +592,13 @@ internal static class TypeInterface
 			*OutAttributesCount = attributes.Length;
 
 			if (OutAttributes == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < attributes.Length; i++)
 			{
-				var attribute = attributes[i];
+				Attribute attribute = attributes[i];
 				OutAttributes[i] = s_CachedAttributes.Add(attribute, type);
 			}
 		}
@@ -541,15 +609,19 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe ManagedType GetTypeManagedType(int InType)
+	internal static ManagedType GetTypeManagedType(int InType)
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
+			{
 				return ManagedType.Unknown;
+			}
 
-			if (!s_TypeConverters.TryGetValue(type, out var managedType))
+			if (!s_TypeConverters.TryGetValue(type, out ManagedType managedType))
+			{
 				managedType = ManagedType.Unknown;
+			}
 
 			return managedType;
 		}
@@ -562,12 +634,14 @@ internal static class TypeInterface
 
 	// TODO(Peter): Refactor this to GetMemberInfoName (should work for all types of members)
 	[UnmanagedCallersOnly]
-	internal static unsafe NativeString GetMethodInfoName(int InMethodInfo)
+	internal static NativeString GetMethodInfoName(int InMethodInfo)
 	{
 		try
 		{
-			if (!s_CachedMethods.TryGetValue(InMethodInfo, out var methodInfo) || methodInfo == null)
+			if (!s_CachedMethods.TryGetValue(InMethodInfo, out MethodInfo? methodInfo) || methodInfo == null)
+			{
 				return NativeString.Null();
+			}
 
 			return methodInfo.Name;
 		}
@@ -604,36 +678,55 @@ internal static class TypeInterface
 	private static string FormatType(Type t)
 	{
 		if (t.IsByRef)
+		{
 			return FormatType(t.GetElementType()!);
+		}
 
 		if (t.IsPointer)
+		{
 			return FormatType(t.GetElementType()!) + "*";
+		}
 
 		if (t.IsArray)
+		{
 			return FormatType(t.GetElementType()!) + "[]";
+		}
 
 		if (t.IsGenericParameter)
+		{
 			return t.Name;
+		}
 
-		if (s_PrimitiveAliases.TryGetValue(t, out var alias))
+		if (s_PrimitiveAliases.TryGetValue(t, out string? alias))
+		{
 			return alias;
+		}
 
 		if (t.IsGenericType)
 		{
 			ReadOnlySpan<char> name = t.Name.AsSpan();
 			int tick = name.IndexOf('`');
 			if (tick >= 0)
+			{
 				name = name.Slice(0, tick);
+			}
 
-			var sb = new StringBuilder();
+			StringBuilder sb = new();
 			if (!string.IsNullOrEmpty(t.Namespace))
+			{
 				sb.Append(t.Namespace).Append('.');
+			}
+
 			sb.Append(name).Append('<');
 
-			var args = t.GetGenericArguments();
+			Type[] args = t.GetGenericArguments();
 			for (int i = 0; i < args.Length; i++)
 			{
-				if (i > 0) sb.Append(", ");
+				if (i > 0)
+				{
+					sb.Append(", ");
+				}
+
 				sb.Append(FormatType(args[i]));
 			}
 			sb.Append('>');
@@ -646,13 +739,18 @@ internal static class TypeInterface
 	private static string GetMethodModifier(MethodBase method)
 	{
 		if (method.IsAbstract)
+		{
 			return "abstract ";
+		}
 
-		if (method is MethodInfo mi && mi.IsVirtual)
+		if (method is MethodInfo {IsVirtual: true} mi)
 		{
 			bool isOverride = mi.GetBaseDefinition() != mi;
 			if (isOverride)
+			{
 				return mi.IsFinal ? "sealed override " : "override ";
+			}
+
 			return mi.IsFinal ? "sealed " : "virtual ";
 		}
 
@@ -662,25 +760,39 @@ internal static class TypeInterface
 	private static string FormatDefaultValue(object? value)
 	{
 		if (value == null)
+		{
 			return "null";
+		}
+
 		if (value is string s)
+		{
 			return $"\"{s}\"";
+		}
+
 		if (value is bool b)
+		{
 			return b ? "true" : "false";
+		}
+
 		if (value is char c)
+		{
 			return $"'{c}'";
+		}
+
 		return Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
 	}
 
 	private static string FormatMethod(MethodBase method)
 	{
-		var sb = new StringBuilder();
+		StringBuilder sb = new();
 		bool isConstructor = method is ConstructorInfo;
 
 		sb.Append(GetMethodModifier(method));
 
 		if (method.IsStatic && !isConstructor)
+		{
 			sb.Append("static ");
+		}
 
 		if (!isConstructor && method is MethodInfo mi)
 		{
@@ -689,10 +801,14 @@ internal static class TypeInterface
 			if (mi.IsGenericMethod)
 			{
 				sb.Append('<');
-				var genArgs = mi.GetGenericArguments();
+				Type[] genArgs = mi.GetGenericArguments();
 				for (int i = 0; i < genArgs.Length; i++)
 				{
-					if (i > 0) sb.Append(", ");
+					if (i > 0)
+					{
+						sb.Append(", ");
+					}
+
 					sb.Append(FormatType(genArgs[i]));
 				}
 				sb.Append('>');
@@ -703,30 +819,47 @@ internal static class TypeInterface
 			string typeName = method.DeclaringType.Name;
 			int tick = typeName.IndexOf('`');
 			if (tick >= 0)
+			{
 				typeName = typeName.Substring(0, tick);
+			}
+
 			sb.Append(typeName);
 		}
 
 		sb.Append('(');
-		var parameters = method.GetParameters();
+		ParameterInfo[] parameters = method.GetParameters();
 		for (int i = 0; i < parameters.Length; i++)
 		{
-			if (i > 0) sb.Append(", ");
-			var p = parameters[i];
+			if (i > 0)
+			{
+				sb.Append(", ");
+			}
+
+			ParameterInfo p = parameters[i];
 
 			if (p.GetCustomAttribute<ParamArrayAttribute>() != null)
+			{
 				sb.Append("params ");
+			}
 			else if (p.IsOut)
+			{
 				sb.Append("out ");
+			}
 			else if (p.ParameterType.IsByRef)
+			{
 				sb.Append(p.IsIn ? "in " : "ref ");
+			}
 
 			sb.Append(FormatType(p.ParameterType));
 			if (!string.IsNullOrEmpty(p.Name))
+			{
 				sb.Append(' ').Append(p.Name);
+			}
 
 			if (p.HasDefaultValue)
+			{
 				sb.Append(" = ").Append(FormatDefaultValue(p.DefaultValue));
+			}
 		}
 		sb.Append(')');
 
@@ -734,12 +867,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe NativeString GetMethodInfoFriendlyName(int InMethodInfo)
+	internal static NativeString GetMethodInfoFriendlyName(int InMethodInfo)
 	{
 		try
 		{
-			if (!s_CachedMethods.TryGetValue(InMethodInfo, out var methodInfo) || methodInfo == null)
+			if (!s_CachedMethods.TryGetValue(InMethodInfo, out MethodInfo? methodInfo) || methodInfo == null)
+			{
 				return NativeString.Null();
+			}
 
 			return FormatMethod(methodInfo);
 		}
@@ -755,8 +890,10 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedMethods.TryGetValue(InMethodInfo, out var methodInfo) || OutReturnType == null || methodInfo == null)
+			if (!s_CachedMethods.TryGetValue(InMethodInfo, out MethodInfo? methodInfo) || OutReturnType == null || methodInfo == null)
+			{
 				return;
+			}
 
 			*OutReturnType = s_CachedTypes.Add(methodInfo.ReturnType);
 		}
@@ -771,8 +908,10 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedMethods.TryGetValue(InMethodInfo, out var methodInfo) || methodInfo == null)
+			if (!s_CachedMethods.TryGetValue(InMethodInfo, out MethodInfo? methodInfo) || methodInfo == null)
+			{
 				return;
+			}
 
 			ReadOnlySpan<ParameterInfo> parameters = methodInfo.GetParameters();
 
@@ -785,7 +924,9 @@ internal static class TypeInterface
 			*OutParameterCount = parameters.Length;
 
 			if (OutParameterTypes == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < parameters.Length; i++)
 			{
@@ -803,10 +944,12 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedMethods.TryGetValue(InMethodInfo, out var methodInfo) || methodInfo == null)
+			if (!s_CachedMethods.TryGetValue(InMethodInfo, out MethodInfo? methodInfo) || methodInfo == null)
+			{
 				return;
+			}
 
-			var attributes = methodInfo.GetCustomAttributes().ToImmutableArray();
+			ImmutableArray<Attribute> attributes = [.. methodInfo.GetCustomAttributes()];
 
 			if (attributes.Length == 0)
 			{
@@ -817,7 +960,9 @@ internal static class TypeInterface
 			*OutAttributesCount = attributes.Length;
 
 			if (OutAttributes == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < attributes.Length; i++)
 			{
@@ -842,33 +987,83 @@ internal static class TypeInterface
 
 	private static TypeAccessibility GetTypeAccessibility(FieldInfo InFieldInfo)
 	{
-		if (InFieldInfo.IsPublic) return TypeAccessibility.Public;
-		if (InFieldInfo.IsPrivate) return TypeAccessibility.Private;
-		if (InFieldInfo.IsFamily) return TypeAccessibility.Protected;
-		if (InFieldInfo.IsAssembly) return TypeAccessibility.Internal;
-		if (InFieldInfo.IsFamilyOrAssembly) return TypeAccessibility.ProtectedPublic;
-		if (InFieldInfo.IsFamilyAndAssembly) return TypeAccessibility.PrivateProtected;
+		if (InFieldInfo.IsPublic)
+		{
+			return TypeAccessibility.Public;
+		}
+
+		if (InFieldInfo.IsPrivate)
+		{
+			return TypeAccessibility.Private;
+		}
+
+		if (InFieldInfo.IsFamily)
+		{
+			return TypeAccessibility.Protected;
+		}
+
+		if (InFieldInfo.IsAssembly)
+		{
+			return TypeAccessibility.Internal;
+		}
+
+		if (InFieldInfo.IsFamilyOrAssembly)
+		{
+			return TypeAccessibility.ProtectedPublic;
+		}
+
+		if (InFieldInfo.IsFamilyAndAssembly)
+		{
+			return TypeAccessibility.PrivateProtected;
+		}
+
 		return TypeAccessibility.Public;
 	}
 
 	private static TypeAccessibility GetTypeAccessibility(MethodBase InMethod)
 	{
-		if (InMethod.IsPublic) return TypeAccessibility.Public;
-		if (InMethod.IsPrivate) return TypeAccessibility.Private;
-		if (InMethod.IsFamily) return TypeAccessibility.Protected;
-		if (InMethod.IsAssembly) return TypeAccessibility.Internal;
-		if (InMethod.IsFamilyOrAssembly) return TypeAccessibility.ProtectedPublic;
-		if (InMethod.IsFamilyAndAssembly) return TypeAccessibility.PrivateProtected;
+		if (InMethod.IsPublic)
+		{
+			return TypeAccessibility.Public;
+		}
+
+		if (InMethod.IsPrivate)
+		{
+			return TypeAccessibility.Private;
+		}
+
+		if (InMethod.IsFamily)
+		{
+			return TypeAccessibility.Protected;
+		}
+
+		if (InMethod.IsAssembly)
+		{
+			return TypeAccessibility.Internal;
+		}
+
+		if (InMethod.IsFamilyOrAssembly)
+		{
+			return TypeAccessibility.ProtectedPublic;
+		}
+
+		if (InMethod.IsFamilyAndAssembly)
+		{
+			return TypeAccessibility.PrivateProtected;
+		}
+
 		return TypeAccessibility.Public;
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe TypeAccessibility GetMethodInfoAccessibility(int InMethodInfo)
+	internal static TypeAccessibility GetMethodInfoAccessibility(int InMethodInfo)
 	{
 		try
 		{
-			if (!s_CachedMethods.TryGetValue(InMethodInfo, out var methodInfo) || methodInfo == null)
+			if (!s_CachedMethods.TryGetValue(InMethodInfo, out MethodInfo? methodInfo) || methodInfo == null)
+			{
 				return TypeAccessibility.Internal;
+			}
 
 			return GetTypeAccessibility(methodInfo);
 		}
@@ -880,12 +1075,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe NativeString GetFieldInfoName(int InFieldInfo)
+	internal static NativeString GetFieldInfoName(int InFieldInfo)
 	{
 		try
 		{
-			if (!s_CachedFields.TryGetValue(InFieldInfo, out var fieldInfo) || fieldInfo == null)
+			if (!s_CachedFields.TryGetValue(InFieldInfo, out FieldInfo? fieldInfo) || fieldInfo == null)
+			{
 				return NativeString.Null();
+			}
 
 			return fieldInfo.Name;
 		}
@@ -901,8 +1098,10 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedFields.TryGetValue(InFieldInfo, out var fieldInfo) || fieldInfo == null)
+			if (!s_CachedFields.TryGetValue(InFieldInfo, out FieldInfo? fieldInfo) || fieldInfo == null)
+			{
 				return;
+			}
 
 			*OutFieldType = s_CachedTypes.Add(fieldInfo.FieldType);
 		}
@@ -913,12 +1112,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe TypeAccessibility GetFieldInfoAccessibility(int InFieldInfo)
+	internal static TypeAccessibility GetFieldInfoAccessibility(int InFieldInfo)
 	{
 		try
 		{
-			if (!s_CachedFields.TryGetValue(InFieldInfo, out var fieldInfo) || fieldInfo == null)
+			if (!s_CachedFields.TryGetValue(InFieldInfo, out FieldInfo? fieldInfo) || fieldInfo == null)
+			{
 				return TypeAccessibility.Public;
+			}
 
 			return GetTypeAccessibility(fieldInfo);
 		}
@@ -930,12 +1131,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe Bool32 GetFieldInfoIsStatic(int InFieldInfo)
+	internal static Bool32 GetFieldInfoIsStatic(int InFieldInfo)
 	{
 		try
 		{
-			if (!s_CachedFields.TryGetValue(InFieldInfo, out var fieldInfo) || fieldInfo == null)
+			if (!s_CachedFields.TryGetValue(InFieldInfo, out FieldInfo? fieldInfo) || fieldInfo == null)
+			{
 				return false;
+			}
 
 			return fieldInfo.IsStatic;
 		}
@@ -947,12 +1150,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe Bool32 GetFieldInfoIsLiteral(int InFieldInfo)
+	internal static Bool32 GetFieldInfoIsLiteral(int InFieldInfo)
 	{
 		try
 		{
-			if (!s_CachedFields.TryGetValue(InFieldInfo, out var fieldInfo) || fieldInfo == null)
+			if (!s_CachedFields.TryGetValue(InFieldInfo, out FieldInfo? fieldInfo) || fieldInfo == null)
+			{
 				return false;
+			}
 
 			return fieldInfo.IsLiteral;
 		}
@@ -964,12 +1169,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe Bool32 GetFieldInfoIsInitOnly(int InFieldInfo)
+	internal static Bool32 GetFieldInfoIsInitOnly(int InFieldInfo)
 	{
 		try
 		{
-			if (!s_CachedFields.TryGetValue(InFieldInfo, out var fieldInfo) || fieldInfo == null)
+			if (!s_CachedFields.TryGetValue(InFieldInfo, out FieldInfo? fieldInfo) || fieldInfo == null)
+			{
 				return false;
+			}
 
 			return fieldInfo.IsInitOnly;
 		}
@@ -985,10 +1192,12 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedFields.TryGetValue(InFieldInfo, out var fieldInfo) || fieldInfo == null)
+			if (!s_CachedFields.TryGetValue(InFieldInfo, out FieldInfo? fieldInfo) || fieldInfo == null)
+			{
 				return;
+			}
 
-			var attributes = fieldInfo.GetCustomAttributes().ToImmutableArray();
+			ImmutableArray<Attribute> attributes = [.. fieldInfo.GetCustomAttributes()];
 
 			if (attributes.Length == 0)
 			{
@@ -999,7 +1208,9 @@ internal static class TypeInterface
 			*OutAttributesCount = attributes.Length;
 
 			if (OutAttributes == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < attributes.Length; i++)
 			{
@@ -1013,12 +1224,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe NativeString GetPropertyInfoName(int InPropertyInfo)
+	internal static NativeString GetPropertyInfoName(int InPropertyInfo)
 	{
 		try
 		{
-			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out var propertyInfo) || propertyInfo == null)
+			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out PropertyInfo? propertyInfo) || propertyInfo == null)
+			{
 				return NativeString.Null();
+			}
 
 			return propertyInfo.Name;
 		}
@@ -1034,8 +1247,10 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out var propertyInfo) || propertyInfo == null)
+			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out PropertyInfo? propertyInfo) || propertyInfo == null)
+			{
 				return;
+			}
 
 			*OutPropertyType = s_CachedTypes.Add(propertyInfo.PropertyType);
 		}
@@ -1046,12 +1261,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe Bool32 GetPropertyInfoHasGetter(int InPropertyInfo)
+	internal static Bool32 GetPropertyInfoHasGetter(int InPropertyInfo)
 	{
 		try
 		{
-			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out var propertyInfo) || propertyInfo == null)
+			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out PropertyInfo? propertyInfo) || propertyInfo == null)
+			{
 				return false;
+			}
 
 			return propertyInfo.GetGetMethod(nonPublic: true) != null;
 		}
@@ -1063,12 +1280,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe Bool32 GetPropertyInfoHasSetter(int InPropertyInfo)
+	internal static Bool32 GetPropertyInfoHasSetter(int InPropertyInfo)
 	{
 		try
 		{
-			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out var propertyInfo) || propertyInfo == null)
+			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out PropertyInfo? propertyInfo) || propertyInfo == null)
+			{
 				return false;
+			}
 
 			return propertyInfo.GetSetMethod(nonPublic: true) != null;
 		}
@@ -1080,14 +1299,16 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe TypeAccessibility GetPropertyInfoGetterAccessibility(int InPropertyInfo)
+	internal static TypeAccessibility GetPropertyInfoGetterAccessibility(int InPropertyInfo)
 	{
 		try
 		{
-			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out var propertyInfo) || propertyInfo == null)
+			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out PropertyInfo? propertyInfo) || propertyInfo == null)
+			{
 				return TypeAccessibility.Private;
+			}
 
-			var getter = propertyInfo.GetGetMethod(nonPublic: true);
+			MethodInfo? getter = propertyInfo.GetGetMethod(nonPublic: true);
 			return getter != null ? GetTypeAccessibility(getter) : TypeAccessibility.Private;
 		}
 		catch (Exception ex)
@@ -1098,14 +1319,16 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe TypeAccessibility GetPropertyInfoSetterAccessibility(int InPropertyInfo)
+	internal static TypeAccessibility GetPropertyInfoSetterAccessibility(int InPropertyInfo)
 	{
 		try
 		{
-			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out var propertyInfo) || propertyInfo == null)
+			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out PropertyInfo? propertyInfo) || propertyInfo == null)
+			{
 				return TypeAccessibility.Private;
+			}
 
-			var setter = propertyInfo.GetSetMethod(nonPublic: true);
+			MethodInfo? setter = propertyInfo.GetSetMethod(nonPublic: true);
 			return setter != null ? GetTypeAccessibility(setter) : TypeAccessibility.Private;
 		}
 		catch (Exception ex)
@@ -1116,14 +1339,16 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe Bool32 GetPropertyInfoIsStatic(int InPropertyInfo)
+	internal static Bool32 GetPropertyInfoIsStatic(int InPropertyInfo)
 	{
 		try
 		{
-			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out var propertyInfo) || propertyInfo == null)
+			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out PropertyInfo? propertyInfo) || propertyInfo == null)
+			{
 				return false;
+			}
 
-			var accessor = propertyInfo.GetGetMethod(nonPublic: true) ?? propertyInfo.GetSetMethod(nonPublic: true);
+			MethodInfo? accessor = propertyInfo.GetGetMethod(nonPublic: true) ?? propertyInfo.GetSetMethod(nonPublic: true);
 			return accessor?.IsStatic ?? false;
 		}
 		catch (Exception ex)
@@ -1138,10 +1363,12 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out var propertyInfo) || propertyInfo == null)
+			if (!s_CachedProperties.TryGetValue(InPropertyInfo, out PropertyInfo? propertyInfo) || propertyInfo == null)
+			{
 				return;
+			}
 
-			var attributes = propertyInfo.GetCustomAttributes().ToImmutableArray();
+			ImmutableArray<Attribute> attributes = [.. propertyInfo.GetCustomAttributes()];
 
 			if (attributes.Length == 0)
 			{
@@ -1152,7 +1379,9 @@ internal static class TypeInterface
 			*OutAttributesCount = attributes.Length;
 
 			if (OutAttributes == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < attributes.Length; i++)
 			{
@@ -1170,8 +1399,10 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
+			{
 				return;
+			}
 
 			ReadOnlySpan<ConstructorInfo> constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
 
@@ -1184,7 +1415,9 @@ internal static class TypeInterface
 			*InConstructorCount = constructors.Length;
 
 			if (InConstructorArray == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < constructors.Length; i++)
 			{
@@ -1198,12 +1431,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe NativeString GetConstructorInfoFriendlyName(int InConstructorInfo)
+	internal static NativeString GetConstructorInfoFriendlyName(int InConstructorInfo)
 	{
 		try
 		{
-			if (!s_CachedConstructors.TryGetValue(InConstructorInfo, out var ctorInfo) || ctorInfo == null)
+			if (!s_CachedConstructors.TryGetValue(InConstructorInfo, out ConstructorInfo? ctorInfo) || ctorInfo == null)
+			{
 				return NativeString.Null();
+			}
 
 			return FormatMethod(ctorInfo);
 		}
@@ -1215,12 +1450,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe TypeAccessibility GetConstructorInfoAccessibility(int InConstructorInfo)
+	internal static TypeAccessibility GetConstructorInfoAccessibility(int InConstructorInfo)
 	{
 		try
 		{
-			if (!s_CachedConstructors.TryGetValue(InConstructorInfo, out var ctorInfo) || ctorInfo == null)
+			if (!s_CachedConstructors.TryGetValue(InConstructorInfo, out ConstructorInfo? ctorInfo) || ctorInfo == null)
+			{
 				return TypeAccessibility.Internal;
+			}
 
 			return GetTypeAccessibility(ctorInfo);
 		}
@@ -1236,10 +1473,12 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedConstructors.TryGetValue(InConstructorInfo, out var ctorInfo) || ctorInfo == null)
+			if (!s_CachedConstructors.TryGetValue(InConstructorInfo, out ConstructorInfo? ctorInfo) || ctorInfo == null)
+			{
 				return;
+			}
 
-			var attributes = ctorInfo.GetCustomAttributes().ToImmutableArray();
+			ImmutableArray<Attribute> attributes = [.. ctorInfo.GetCustomAttributes()];
 
 			if (attributes.Length == 0)
 			{
@@ -1250,7 +1489,9 @@ internal static class TypeInterface
 			*OutAttributesCount = attributes.Length;
 
 			if (OutAttributes == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < attributes.Length; i++)
 			{
@@ -1268,8 +1509,10 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
+			{
 				return;
+			}
 
 			ReadOnlySpan<EventInfo> events = type.GetEvents(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly);
 
@@ -1282,7 +1525,9 @@ internal static class TypeInterface
 			*InEventCount = events.Length;
 
 			if (InEventArray == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < events.Length; i++)
 			{
@@ -1296,12 +1541,14 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe NativeString GetEventInfoName(int InEventInfo)
+	internal static NativeString GetEventInfoName(int InEventInfo)
 	{
 		try
 		{
-			if (!s_CachedEvents.TryGetValue(InEventInfo, out var eventInfo) || eventInfo == null)
+			if (!s_CachedEvents.TryGetValue(InEventInfo, out EventInfo? eventInfo) || eventInfo == null)
+			{
 				return NativeString.Null();
+			}
 
 			return eventInfo.Name;
 		}
@@ -1314,27 +1561,34 @@ internal static class TypeInterface
 
 	private static string FormatEvent(EventInfo eventInfo)
 	{
-		var sb = new StringBuilder();
+		StringBuilder sb = new();
 
-		var add = eventInfo.GetAddMethod(nonPublic: true);
+		MethodInfo? add = eventInfo.GetAddMethod(nonPublic: true);
 		if (add != null && add.IsStatic)
+		{
 			sb.Append("static ");
+		}
 
 		sb.Append("event ");
 		if (eventInfo.EventHandlerType != null)
+		{
 			sb.Append(FormatType(eventInfo.EventHandlerType));
+		}
+
 		sb.Append(' ').Append(eventInfo.Name);
 
 		return sb.ToString();
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe NativeString GetEventInfoFriendlyName(int InEventInfo)
+	internal static NativeString GetEventInfoFriendlyName(int InEventInfo)
 	{
 		try
 		{
-			if (!s_CachedEvents.TryGetValue(InEventInfo, out var eventInfo) || eventInfo == null)
+			if (!s_CachedEvents.TryGetValue(InEventInfo, out EventInfo? eventInfo) || eventInfo == null)
+			{
 				return NativeString.Null();
+			}
 
 			return FormatEvent(eventInfo);
 		}
@@ -1350,8 +1604,10 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedEvents.TryGetValue(InEventInfo, out var eventInfo) || eventInfo == null || eventInfo.EventHandlerType == null)
+			if (!s_CachedEvents.TryGetValue(InEventInfo, out EventInfo? eventInfo) || eventInfo == null || eventInfo.EventHandlerType == null)
+			{
 				return;
+			}
 
 			*OutHandlerType = s_CachedTypes.Add(eventInfo.EventHandlerType);
 		}
@@ -1362,14 +1618,16 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe TypeAccessibility GetEventInfoAccessibility(int InEventInfo)
+	internal static TypeAccessibility GetEventInfoAccessibility(int InEventInfo)
 	{
 		try
 		{
-			if (!s_CachedEvents.TryGetValue(InEventInfo, out var eventInfo) || eventInfo == null)
+			if (!s_CachedEvents.TryGetValue(InEventInfo, out EventInfo? eventInfo) || eventInfo == null)
+			{
 				return TypeAccessibility.Private;
+			}
 
-			var add = eventInfo.GetAddMethod(nonPublic: true);
+			MethodInfo? add = eventInfo.GetAddMethod(nonPublic: true);
 			return add != null ? GetTypeAccessibility(add) : TypeAccessibility.Private;
 		}
 		catch (Exception ex)
@@ -1380,14 +1638,16 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe Bool32 GetEventInfoIsStatic(int InEventInfo)
+	internal static Bool32 GetEventInfoIsStatic(int InEventInfo)
 	{
 		try
 		{
-			if (!s_CachedEvents.TryGetValue(InEventInfo, out var eventInfo) || eventInfo == null)
+			if (!s_CachedEvents.TryGetValue(InEventInfo, out EventInfo? eventInfo) || eventInfo == null)
+			{
 				return false;
+			}
 
-			var add = eventInfo.GetAddMethod(nonPublic: true);
+			MethodInfo? add = eventInfo.GetAddMethod(nonPublic: true);
 			return add?.IsStatic ?? false;
 		}
 		catch (Exception ex)
@@ -1402,10 +1662,12 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedEvents.TryGetValue(InEventInfo, out var eventInfo) || eventInfo == null)
+			if (!s_CachedEvents.TryGetValue(InEventInfo, out EventInfo? eventInfo) || eventInfo == null)
+			{
 				return;
+			}
 
-			var attributes = eventInfo.GetCustomAttributes().ToImmutableArray();
+			ImmutableArray<Attribute> attributes = [.. eventInfo.GetCustomAttributes()];
 
 			if (attributes.Length == 0)
 			{
@@ -1416,7 +1678,9 @@ internal static class TypeInterface
 			*OutAttributesCount = attributes.Length;
 
 			if (OutAttributes == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < attributes.Length; i++)
 			{
@@ -1434,8 +1698,10 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedTypes.TryGetValue(InType, out var type) || type == null)
+			if (!s_CachedTypes.TryGetValue(InType, out Type? type) || type == null)
+			{
 				return;
+			}
 
 			Type[] nested = type.GetNestedTypes(BindingFlags.Public);
 
@@ -1448,7 +1714,9 @@ internal static class TypeInterface
 			*InTypeCount = nested.Length;
 
 			if (InTypeArray == null)
+			{
 				return;
+			}
 
 			for (int i = 0; i < nested.Length; i++)
 			{
@@ -1462,15 +1730,17 @@ internal static class TypeInterface
 	}
 
 	[UnmanagedCallersOnly]
-	internal static unsafe void GetAttributeFieldValue(int InAttribute, NativeString InFieldName, IntPtr OutValue)
+	internal static void GetAttributeFieldValue(int InAttribute, NativeString InFieldName, IntPtr OutValue)
 	{
 		try
 		{
-			if (!s_CachedAttributes.TryGetValue(InAttribute, out var attribute) || attribute == null)
+			if (!s_CachedAttributes.TryGetValue(InAttribute, out Attribute? attribute) || attribute == null)
+			{
 				return;
+			}
 
-			var targetType = attribute.GetType();
-			var fieldInfo = targetType.GetField(InFieldName!, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+			Type targetType = attribute.GetType();
+			FieldInfo? fieldInfo = targetType.GetField(InFieldName!, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
 			if (fieldInfo == null)
 			{
@@ -1491,8 +1761,10 @@ internal static class TypeInterface
 	{
 		try
 		{
-			if (!s_CachedAttributes.TryGetValue(InAttribute, out var attribute) || attribute == null)
+			if (!s_CachedAttributes.TryGetValue(InAttribute, out Attribute? attribute) || attribute == null)
+			{
 				return;
+			}
 
 			*OutType = s_CachedTypes.Add(attribute.GetType());
 		}

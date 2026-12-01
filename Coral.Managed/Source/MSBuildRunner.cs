@@ -3,10 +3,8 @@
 //using Microsoft.Build.Framework;
 //using Microsoft.Build.Utilities;
 
-using System.Runtime.InteropServices;
-using System.Collections.Generic;
-
 using Coral.Managed.Interop;
+using System.Runtime.InteropServices;
 
 namespace Coral.Managed;
 

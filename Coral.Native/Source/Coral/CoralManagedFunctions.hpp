@@ -39,6 +39,7 @@ namespace Coral {
 	using IsTypeAssignableToFn = Bool32 (*)(TypeId, TypeId);
 	using IsTypeAssignableFromFn = Bool32 (*)(TypeId, TypeId);
 	using IsTypeSZArrayFn = Bool32 (*)(TypeId);
+	using IsTypeInstantiableFn = Bool32 (*)(TypeId);
 	using GetElementTypeFn = void (*)(TypeId, TypeId*);
 	using GetTypeMethodsFn = void (*)(TypeId, int32_t, ManagedHandle*, int32_t*);
 	using GetTypeFieldsFn = void (*)(TypeId, int32_t, ManagedHandle*, int32_t*);
@@ -146,6 +147,7 @@ namespace Coral {
 		IsTypeAssignableToFn IsTypeAssignableToFptr = nullptr;
 		IsTypeAssignableFromFn IsTypeAssignableFromFptr = nullptr;
 		IsTypeSZArrayFn IsTypeSZArrayFptr = nullptr;
+		IsTypeInstantiableFn IsTypeInstantiableFptr = nullptr;
 		GetElementTypeFn GetElementTypeFptr = nullptr;
 		GetTypeMethodsFn GetTypeMethodsFptr = nullptr;
 		GetTypeFieldsFn GetTypeFieldsFptr = nullptr;

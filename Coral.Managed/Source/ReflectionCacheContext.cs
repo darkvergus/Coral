@@ -11,39 +11,84 @@ internal static class ReflectionCacheContext
 {
 	internal static bool References(Type? type, AssemblyLoadContext context)
 	{
-		if (type == null) return false;
-		Stack<Type> pending = new();
-		HashSet<Type> visited = new();
-		pending.Push(type);
-		while (pending.TryPop(out var current))
+		if (type == null)
 		{
-			if (!visited.Add(current)) continue;
+			return false;
+		}
+
+		Stack<Type> pending = new();
+		HashSet<Type> visited = [];
+		pending.Push(type);
+		while (pending.TryPop(out Type? current))
+		{
+			if (!visited.Add(current))
+			{
+				continue;
+			}
+
 			if (current.IsFunctionPointer)
 			{
 				pending.Push(current.GetFunctionPointerReturnType());
-				foreach (var parameter in current.GetFunctionPointerParameterTypes()) pending.Push(parameter);
+				foreach (Type parameter in current.GetFunctionPointerParameterTypes())
+				{
+					pending.Push(parameter);
+				}
+
 				continue;
 			}
-			if (AssemblyLoadContext.GetLoadContext(current.Assembly) == context) return true;
-			if (current.HasElementType && current.GetElementType() is Type element) pending.Push(element);
+			if (AssemblyLoadContext.GetLoadContext(current.Assembly) == context)
+			{
+				return true;
+			}
+
+			if (current.HasElementType && current.GetElementType() is Type element)
+			{
+				pending.Push(element);
+			}
+
 			if (current.IsConstructedGenericType)
-				foreach (var argument in current.GetGenericArguments()) pending.Push(argument);
+			{
+				foreach (Type argument in current.GetGenericArguments())
+				{
+					pending.Push(argument);
+				}
+			}
 		}
 		return false;
 	}
 
 	internal static bool References(MemberInfo member, AssemblyLoadContext context)
 	{
-		if (member is Type type) return References(type, context);
+		if (member is Type type)
+		{
+			return References(type, context);
+		}
+
 		if (AssemblyLoadContext.GetLoadContext(member.Module.Assembly) == context
-			|| References(member.DeclaringType, context) || References(member.ReflectedType, context)) return true;
+		    || References(member.DeclaringType, context) || References(member.ReflectedType, context))
+		{
+			return true;
+		}
+
 		switch (member)
 		{
 			case MethodInfo method:
-				if (References(method.ReturnType, context)) return true;
+				if (References(method.ReturnType, context))
+				{
+					return true;
+				}
+
 				if (method.IsGenericMethod)
-					foreach (var argument in method.GetGenericArguments())
-						if (References(argument, context)) return true;
+				{
+					foreach (Type argument in method.GetGenericArguments())
+					{
+						if (References(argument, context))
+						{
+							return true;
+						}
+					}
+				}
+
 				return ParametersReference(method.GetParameters(), context);
 			case ConstructorInfo constructor: return ParametersReference(constructor.GetParameters(), context);
 			case FieldInfo field: return References(field.FieldType, context);
@@ -56,8 +101,14 @@ internal static class ReflectionCacheContext
 
 	private static bool ParametersReference(ParameterInfo[] parameters, AssemblyLoadContext context)
 	{
-		foreach (var parameter in parameters)
-			if (References(parameter.ParameterType, context)) return true;
+		foreach (ParameterInfo parameter in parameters)
+		{
+			if (References(parameter.ParameterType, context))
+			{
+				return true;
+			}
+		}
+
 		return false;
 	}
 }

@@ -196,6 +196,11 @@ namespace Coral {
 		return s_ManagedFunctions.IsTypeSZArrayFptr(m_Id);
 	}
 
+	bool Type::IsInstantiable() const
+	{
+		return !s_ManagedFunctions.IsTypeInstantiableFptr || s_ManagedFunctions.IsTypeInstantiableFptr(m_Id);
+	}
+
 	Type& Type::GetElementType()
 	{
 		if (!m_ElementType)

@@ -23,7 +23,10 @@ public class UniqueIdList<T> where T : class
 
 	public bool Contains(int id)
 	{
-		lock (m_Gate) return m_Objects.ContainsKey(id);
+		lock (m_Gate)
+		{
+			return m_Objects.ContainsKey(id);
+		}
 	}
 
 	public int Add(T? obj, object? owner = null)
@@ -31,9 +34,17 @@ public class UniqueIdList<T> where T : class
 		ArgumentNullException.ThrowIfNull(obj);
 		lock (m_Gate)
 		{
-			var entry = new Entry(obj, owner);
-			if (m_Ids.TryGetValue(entry, out int existing)) return existing;
-			if (m_LastId == int.MaxValue) throw new InvalidOperationException("Coral reflection handle capacity exhausted.");
+			Entry entry = new(obj, owner);
+			if (m_Ids.TryGetValue(entry, out int existing))
+			{
+				return existing;
+			}
+
+			if (m_LastId == int.MaxValue)
+			{
+				throw new InvalidOperationException("Coral reflection handle capacity exhausted.");
+			}
+
 			int id = ++m_LastId;
 			m_Objects.Add(id, entry);
 			try { m_Ids.Add(entry, id); }
@@ -46,7 +57,7 @@ public class UniqueIdList<T> where T : class
 	{
 		lock (m_Gate)
 		{
-			if (m_Objects.TryGetValue(id, out var entry)) { obj = entry.Value; return true; }
+			if (m_Objects.TryGetValue(id, out Entry entry)) { obj = entry.Value; return true; }
 			obj = null;
 			return false;
 		}
@@ -56,9 +67,15 @@ public class UniqueIdList<T> where T : class
 	{
 		lock (m_Gate)
 		{
-			List<int> removed = new();
-			foreach (var entry in m_Objects)
-				if (predicate(entry.Value.Value, entry.Value.Owner)) removed.Add(entry.Key);
+			List<int> removed = [];
+			foreach (KeyValuePair<int, Entry> entry in m_Objects)
+			{
+				if (predicate(entry.Value.Value, entry.Value.Owner))
+				{
+					removed.Add(entry.Key);
+				}
+			}
+
 			foreach (int id in removed)
 			{
 				m_Ids.Remove(m_Objects[id]);

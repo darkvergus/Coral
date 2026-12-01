@@ -45,6 +45,7 @@ namespace Coral {
 		ManagedType GetManagedType() const;
 
 		bool IsSZArray() const;
+		bool IsInstantiable() const;
 		Type& GetElementType();
 
 		bool operator==(const Type& InOther) const;
