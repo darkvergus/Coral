@@ -1,7 +1,6 @@
 #include "Coral/Assembly.hpp"
 #include "Coral/HostInstance.hpp"
 #include "Coral/StringHelper.hpp"
-#include "Coral/TypeCache.hpp"
 
 #include "CoralManagedFunctions.hpp"
 #include "Verify.hpp"
@@ -34,12 +33,6 @@ namespace Coral {
 
 	static Type s_NullType;
 
-	Type& ManagedAssembly::GetType(std::string_view InClassName) const
-	{
-		Type* type = TypeCache::Get().GetTypeByName(InClassName);
-		return type != nullptr ? *type : s_NullType;
-	}
-
 	Type& ManagedAssembly::GetLocalType(std::string_view InClassName) const
 	{
 		auto it = m_LocalTypeNameCache.find(std::string(InClassName));
@@ -52,17 +45,39 @@ namespace Coral {
 		return it == m_LocalTypeIdCache.end() ? s_NullType : *it->second;
 	}
 
-	const std::vector<Type*>& ManagedAssembly::GetTypes() const
-	{
-		return m_Types;
-	}
-
 	const std::vector<Type>& ManagedAssembly::GetLocalTypes() const
 	{
 		return m_LocalTypes;
 	}
 
-	// TODO(Emily): Massive de-dup needed between `LoadAssembly` and `LoadAssemblyFromMemory`.
+	void ManagedAssembly::LoadNameAndTypes()
+	{
+		auto assemblyName = s_ManagedFunctions.GetAssemblyNameFptr(m_OwnerContextId, m_AssemblyId);
+		m_Name = assemblyName;
+		String::Free(assemblyName);
+
+		int32_t typeCount = 0;
+		s_ManagedFunctions.GetAssemblyTypesFptr(m_OwnerContextId, m_AssemblyId, nullptr, &typeCount);
+
+		std::vector<TypeId> typeIds(static_cast<size_t>(typeCount));
+		s_ManagedFunctions.GetAssemblyTypesFptr(m_OwnerContextId, m_AssemblyId, typeIds.data(), &typeCount);
+
+		m_LocalTypes.reserve(typeIds.size());
+		m_LocalTypeIdCache.reserve(typeIds.size());
+		m_LocalTypeNameCache.reserve(typeIds.size());
+		for (auto typeId : typeIds)
+		{
+			Type& type = m_LocalTypes.emplace_back();
+			type.m_Id = typeId;
+			m_LocalTypeIdCache[typeId] = &type;
+
+			String fullName = type.GetFullName();
+			if (fullName.Data() != nullptr)
+				m_LocalTypeNameCache[fullName] = &type;
+			String::Free(fullName);
+		}
+	}
+
 	ManagedAssembly& AssemblyLoadContext::LoadAssembly(std::string_view InFilePath)
 	{
 		auto filepath = String::New(InFilePath);
@@ -74,32 +89,7 @@ namespace Coral {
 		result.m_LoadStatus = s_ManagedFunctions.GetLastLoadStatusFptr();
 
 		if (result.m_LoadStatus == AssemblyLoadStatus::Success)
-		{
-			auto assemblyName = s_ManagedFunctions.GetAssemblyNameFptr(m_ContextId, result.m_AssemblyId);
-			result.m_Name = assemblyName;
-			String::Free(assemblyName);
-
-			// TODO(Emily): Is it always desirable to preload every type from an assembly?
-			int32_t typeCount = 0;
-			s_ManagedFunctions.GetAssemblyTypesFptr(m_ContextId, result.m_AssemblyId, nullptr, &typeCount);
-
-			std::vector<TypeId> typeIds(static_cast<size_t>(typeCount));
-			s_ManagedFunctions.GetAssemblyTypesFptr(m_ContextId, result.m_AssemblyId, typeIds.data(), &typeCount);
-
-			result.m_LocalTypes.reserve(typeIds.size());
-			result.m_LocalTypeIdCache.reserve(typeIds.size());
-			result.m_LocalTypeNameCache.reserve(typeIds.size());
-			for (auto typeId : typeIds)
-			{
-				Type type;
-				type.m_Id = typeId;
-				result.m_Types.push_back(TypeCache::Get().CacheType(std::move(type)));
-
-				Type& inserted = result.m_LocalTypes.emplace_back(std::move(type));
-				result.m_LocalTypeIdCache[inserted.GetTypeId()] = &inserted;
-				result.m_LocalTypeNameCache[inserted.GetFullName()] = &inserted;
-			}
-		}
+			result.LoadNameAndTypes();
 
 		String::Free(filepath);
 
@@ -115,34 +105,7 @@ namespace Coral {
 		result.m_LoadStatus = s_ManagedFunctions.GetLastLoadStatusFptr();
 
 		if (result.m_LoadStatus == AssemblyLoadStatus::Success)
-		{
-			auto assemblyName = s_ManagedFunctions.GetAssemblyNameFptr(m_ContextId, result.m_AssemblyId);
-			result.m_Name = assemblyName;
-			String::Free(assemblyName);
-
-			int32_t typeCount = 0;
-			s_ManagedFunctions.GetAssemblyTypesFptr(m_ContextId, result.m_AssemblyId, nullptr, &typeCount);
-			std::vector<TypeId> typeIds(static_cast<size_t>(typeCount));
-			s_ManagedFunctions.GetAssemblyTypesFptr(m_ContextId, result.m_AssemblyId, typeIds.data(), &typeCount);
-
-			// Runtime byte loads need the same context-local lookup authority as file
-			// loads. Global name lookup can select a type from another live context.
-			result.m_LocalTypes.reserve(typeIds.size());
-			result.m_LocalTypeIdCache.reserve(typeIds.size());
-			result.m_LocalTypeNameCache.reserve(typeIds.size());
-			for (auto typeId : typeIds)
-			{
-				Type type;
-				type.m_Id = typeId;
-				result.m_Types.push_back(TypeCache::Get().CacheType(std::move(type)));
-
-				Type localType;
-				localType.m_Id = typeId;
-				Type& inserted = result.m_LocalTypes.emplace_back(std::move(localType));
-				result.m_LocalTypeIdCache[inserted.GetTypeId()] = &inserted;
-				result.m_LocalTypeNameCache[inserted.GetFullName()] = &inserted;
-			}
-		}
+			result.LoadNameAndTypes();
 
 		return result;
 	}

@@ -8,9 +8,6 @@
 
 #define CORAL_DEPRECATE_MSG_P(s, x) s ". See `" x "`"
 
-#define CORAL_GLOBAL_ALC_MSG "Global type cache has been superseded by Assembly/ALC-local type APIs"
-#define CORAL_GLOBAL_ALC_MSG_P(x) CORAL_DEPRECATE_MSG_P(CORAL_GLOBAL_ALC_MSG, #x)
-
 #define CORAL_LEAK_UC_TYPES_MSG "Global namespace string type abstraction will be removed"
 #define CORAL_LEAK_UC_TYPES_MSG_P(x) CORAL_DEPRECATE_MSG_P(CORAL_LEAK_UC_TYPES_MSG, #x)
 

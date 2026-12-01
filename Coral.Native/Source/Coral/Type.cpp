@@ -1,5 +1,5 @@
 #include "Coral/Type.hpp"
-#include "Coral/TypeCache.hpp"
+#include "TypeCache.hpp"
 #include "Coral/Attribute.hpp"
 
 #include "CoralManagedFunctions.hpp"

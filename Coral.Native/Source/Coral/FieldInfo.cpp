@@ -1,7 +1,7 @@
 #include "Coral/FieldInfo.hpp"
 #include "Coral/Type.hpp"
 #include "Coral/Attribute.hpp"
-#include "Coral/TypeCache.hpp"
+#include "TypeCache.hpp"
 
 #include "CoralManagedFunctions.hpp"
 

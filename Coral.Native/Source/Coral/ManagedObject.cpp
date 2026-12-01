@@ -3,7 +3,7 @@
 #include "Coral/String.hpp"
 #include "Coral/StringHelper.hpp"
 #include "Coral/Type.hpp"
-#include "Coral/TypeCache.hpp"
+#include "TypeCache.hpp"
 #include "Coral/FPUGuard.hpp"
 
 #include "CoralManagedFunctions.hpp"

@@ -87,6 +87,7 @@ namespace Coral {
 		std::filesystem::path m_CoralManagedAssemblyPath;
 		void* m_HostFXRContext = nullptr;
 		bool m_Initialized = false;
+		int32_t m_LiveContextCount = 0;
 
 		friend class AssemblyLoadContext;
 	};

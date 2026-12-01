@@ -1,6 +1,6 @@
 #include "Coral/HostInstance.hpp"
 #include "Coral/StringHelper.hpp"
-#include "Coral/TypeCache.hpp"
+#include "TypeCache.hpp"
 
 #include "Verify.hpp"
 #include "HostFXRErrorCodes.hpp"
@@ -97,6 +97,9 @@ namespace Coral {
 
 	void HostInstance::Shutdown()
 	{
+		TypeCache::Get().Clear();
+		m_LiveContextCount = 0;
+
 		s_CoreCLRFunctions.CloseHostFXR(m_HostFXRContext);
 	}
 	
@@ -107,6 +110,8 @@ namespace Coral {
 		AssemblyLoadContext alc;
 		alc.m_ContextId = s_ManagedFunctions.CreateAssemblyLoadContextFptr(name, dllPath);
 		alc.m_Host = this;
+		if (alc.m_ContextId != -1)
+			m_LiveContextCount++;
 		return alc;
 	}
 
@@ -117,6 +122,8 @@ namespace Coral {
 		AssemblyLoadContext alc;
 		alc.m_ContextId = s_ManagedFunctions.CreateAssemblyLoadContextFptr(name, dllPath);
 		alc.m_Host = this;
+		if (alc.m_ContextId != -1)
+			m_LiveContextCount++;
 		return alc;
 	}
 
@@ -128,6 +135,8 @@ namespace Coral {
 		alc.m_ContextId = s_ManagedFunctions.CreateSharedAssemblyLoadContextFptr(name, dllPath);
 		alc.m_IsShared = true;
 		alc.m_Host = this;
+		if (alc.m_ContextId != -1)
+			m_LiveContextCount++;
 		return alc;
 	}
 
@@ -149,9 +158,18 @@ namespace Coral {
 			return;
 		}
 
+		if (InLoadContext.m_ContextId == -1)
+			return;
+
 		s_ManagedFunctions.UnloadAssemblyLoadContextFptr(InLoadContext.m_ContextId);
 		InLoadContext.m_ContextId = -1;
 		InLoadContext.m_LoadedAssemblies.Clear();
+
+		if (--m_LiveContextCount <= 0)
+		{
+			m_LiveContextCount = 0;
+			TypeCache::Get().Clear();
+		}
 	}
 
 	// These may be called before Initialize has installed the message callback.
