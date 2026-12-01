@@ -138,11 +138,3 @@ project "Coral.Native"
         symbols "Off"
         optimize "On"
     filter { }
-
-	filter { "system:windows" }
-		defines { "CORAL_WINDOWS" }
-    filter { }
-
-	filter { "system:macosx" }
-		defines { "CORAL_MACOSX" }
-    filter { }
