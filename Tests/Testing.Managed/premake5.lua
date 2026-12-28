@@ -1,6 +1,6 @@
 project "Testing.Managed"
     language "C#"
-    dotnetframework "net10.0"
+    dotnetframework "net11.0"
     kind "SharedLib"
 	clr "Unsafe"
 

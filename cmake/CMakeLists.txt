@@ -16,8 +16,8 @@ set(CORAL_ROOT ${CMAKE_CURRENT_LIST_DIR}/..)
 # .csproj to the solution as-is via include_external_msproject so VS shows it as a real C# project
 # (sources, IntelliSense, NuGet). PLATFORM "Any CPU" maps the solution's x64 config onto the
 # project, which VS otherwise refuses to build. Everywhere else, Visual Studio 2022 included, we run
-# dotnet build: the .NET 10 SDK needs MSBuild 18, and Visual Studio 2022's MSBuild 17.14 falls back
-# to an older SDK that can't target net10.0. Both branches define the Coral.Managed target, so
+# dotnet build: the .NET 11 SDK needs MSBuild 18.11, and Visual Studio 2022's MSBuild 17.14 falls back
+# to an older SDK that can't target net11.0. Both branches define the Coral.Managed target, so
 # dependencies behave the same.
 set(CORAL_MANAGED_CSPROJ "${CORAL_ROOT}/Coral.Managed/Coral.Managed-Static.csproj")
 set(CORAL_MANAGED_IN_SOLUTION OFF)

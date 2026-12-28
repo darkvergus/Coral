@@ -49,7 +49,7 @@ target.
 
 ## .NET discovery (2026-11-05)
 
-`cmake/Dotnet.cmake` requires the .NET major in `CORAL_DOTNET_MAJOR_VERSION` (currently 10, the
+`cmake/Dotnet.cmake` requires the .NET major in `CORAL_DOTNET_MAJOR_VERSION` (currently 11, the
 `TargetFramework` of `Coral.Managed/*.csproj`) or newer, and selects more strictly than upstream:
 - **Runtime:** only `Microsoft.NETCore.App` lines count. Upstream took the first listed runtime of
   any framework, usually ASP.NET Core.
@@ -65,8 +65,8 @@ target.
 `cmake/CMakeLists.txt` adds `Coral.Managed` to the solution with `include_external_msproject`, as
 upstream does, only for the Visual Studio 18 2026 generator and later. Every other generator,
 Visual Studio 2022's included, builds it with `dotnet build`. Visual Studio 2022's MSBuild 17.14
-builds with the newest SDK it can load; the .NET 10 SDK needs MSBuild 18, so that fell back to
-.NET 9's and failed to target `net10.0`.
+builds with the newest SDK it can load; the .NET 11 SDK needs MSBuild 18.11, so that falls back to
+an older one and fails to target `net11.0`.
 
 ## Default load context entry points (2026-11-05)
 

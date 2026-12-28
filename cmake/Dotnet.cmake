@@ -4,7 +4,7 @@
 # runtime and an SDK of that major or newer; a newer major runs Coral.Managed through RollForward=Major.
 function(LinkDotnetNetHost DOTNET TARGET)
 	# Keep in step with the TargetFramework of Coral.Managed/*.csproj.
-	set(CORAL_DOTNET_MAJOR_VERSION 10)
+	set(CORAL_DOTNET_MAJOR_VERSION 11)
 
 	execute_process(
 		COMMAND ${DOTNET} --list-runtimes

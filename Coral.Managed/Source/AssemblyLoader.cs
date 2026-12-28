@@ -398,7 +398,16 @@ public static class AssemblyLoader
 			using (MemoryMappedFile file = MemoryMappedFile.CreateFromFile(InAssemblyFilePath!, FileMode.Open, null, 0, MemoryMappedFileAccess.Read))
 			{
 				using MemoryMappedViewStream stream = file.CreateViewStream(0, 0, MemoryMappedFileAccess.Read);
-				assembly = alc.LoadFromStream(stream);
+				byte[]? symbolBytes = ReadSymbols(Path.ChangeExtension(InAssemblyFilePath!, ".pdb"));
+				if (symbolBytes != null)
+				{
+					using MemoryStream symbols = new(symbolBytes);
+					assembly = alc.LoadFromStream(stream, symbols);
+				}
+				else
+				{
+					assembly = alc.LoadFromStream(stream);
+				}
 			}
 
 			LogMessage($"Loading assembly '{InAssemblyFilePath}'", MessageLevel.Info);
@@ -417,6 +426,22 @@ public static class AssemblyLoader
 
 			HandleException(ex);
 			return -1;
+		}
+	}
+
+	private static byte[]? ReadSymbols(string symbolsPath)
+	{
+		try
+		{
+			return File.Exists(symbolsPath) ? File.ReadAllBytes(symbolsPath) : null;
+		}
+		catch (IOException)
+		{
+			return null;
+		}
+		catch (UnauthorizedAccessException)
+		{
+			return null;
 		}
 	}
 

@@ -8,6 +8,8 @@ function captureExec(cmd, raw)
     return s
 end
 
+local requiredDotnetMajor = 11
+
 function findNethost()
     local runtimes = captureExec('dotnet --list-runtimes')
     local versions = {}
@@ -15,14 +17,14 @@ function findNethost()
     for runtime in runtimes:gmatch("([^\n]*)\n?") do
         local version = string.match(runtime, "Microsoft%.NETCore%.App ([0-9]+%.[0-9]+%.[0-9]+)")
 
-        if version and (string.sub(version, 1, 1) == "9" or string.sub(version, 1, 2) == "10") then
-            table.insert(versions, version)
+        if version and tonumber(string.match(version, "^%d+")) >= requiredDotnetMajor then
+            table.insert(versions, 1, version)
         end
     end
 
     local sdks = captureExec('dotnet --list-sdks')
     for sdk in sdks:gmatch("([^\n]*)\n?") do
-        if string.sub(sdk, 1, 1) == "9" or string.sub(sdk, 1, 2) == "10" then
+        if (tonumber(string.match(sdk, "^%d+")) or 0) >= requiredDotnetMajor then
             local arch_prefixes = {}
             if os.target() == "macosx" then
                 arch_prefixes = { "osx-" }
@@ -69,7 +71,7 @@ function findNethost()
         end
     end
 
-    print("Failed to find .NET SDK!")
+    print("Failed to find the .NET " .. requiredDotnetMajor .. " SDK (or newer)!")
     os.exit(1)
 end
 

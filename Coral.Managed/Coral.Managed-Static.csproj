@@ -2,15 +2,15 @@
 	<PropertyGroup>
 		<OutputType>Library</OutputType>
 		<AssemblyName>Coral.Managed</AssemblyName>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<Configurations>Debug;Release;Dist</Configurations>
 
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-		<!-- Build against net10.0 but let the host run on a newer major (e.g. .NET 11) when 10.x
+		<!-- Build against net11.0 but let the host run on a newer major (e.g. .NET 12) when 11.x
 		     isn't installed. Without this the SDK writes rollForward=LatestMinor, which stays on
-		     10.x and fails to start the runtime on an 11-only machine. Matches Coral.Managed.csproj. -->
+		     11.x and fails to start the runtime on a 12-only machine. Matches Coral.Managed.csproj. -->
 		<RollForward>Major</RollForward>
 		<AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
 		<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
