@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -11,6 +12,7 @@ namespace Coral.Managed.Interop
 		internal static void SetInternalCalls(int InAssemblyLoadContextId, IntPtr InInternalCalls, int InLength)
 		{
 			NativeArray<InternalCall> internalCalls = new(InInternalCalls, IntPtr.Zero, InLength);
+			Dictionary<string, Dictionary<string, FieldInfo>?> containers = [];
 
 			try
 			{
@@ -30,18 +32,19 @@ namespace Coral.Managed.Interop
 					string fieldName = name.Substring(fieldNameStart + 1, fieldNameEnd - fieldNameStart - 1);
 					string containingTypeName = name.Remove(fieldNameStart, fieldNameEnd - fieldNameStart);
 
-					Type? type = TypeInterface.FindType(InAssemblyLoadContextId, containingTypeName);
+					if (!containers.TryGetValue(containingTypeName, out Dictionary<string, FieldInfo>? fields))
+					{
+						fields = TypeInterface.FindType(InAssemblyLoadContextId, containingTypeName)?.GetFields(BindingFlags.Static | BindingFlags.NonPublic).ToDictionary(field => field.Name);
+						containers.Add(containingTypeName, fields);
+					}
 
-					if (type == null)
+					if (fields == null)
 					{
 						ManagedHost.LogMessage($"Cannot register internal call '{name}', failed to type '{containingTypeName}'.", MessageLevel.Error);
 						continue;
 					}
 
-					BindingFlags bindingFlags = BindingFlags.Static | BindingFlags.NonPublic;
-					FieldInfo? field = type.GetFields(bindingFlags).FirstOrDefault(field => field.Name == fieldName);
-
-					if (field == null)
+					if (!fields.TryGetValue(fieldName, out FieldInfo? field))
 					{
 						ManagedHost.LogMessage($"Cannot register internal '{name}', failed to find it in type '{containingTypeName}'", MessageLevel.Error);
 						continue;

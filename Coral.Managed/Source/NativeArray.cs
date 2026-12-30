@@ -9,11 +9,23 @@ namespace Coral.Managed.Interop
 	[StructLayout(LayoutKind.Sequential, Size=32, Pack=8)]
 	public struct NativeArray<T> : IDisposable, IEnumerable<T>
 	{
-		private IntPtr m_NativeArray;
-		private IntPtr m_ArrayHandle;
+		private long m_NativeArrayAddress;
+		private long m_ArrayHandleAddress;
 		private int m_NativeLength;
 
 		private Bool32 m_IsDisposed;
+
+		private IntPtr m_NativeArray
+		{
+			readonly get => (IntPtr)m_NativeArrayAddress;
+			set => m_NativeArrayAddress = value;
+		}
+
+		private IntPtr m_ArrayHandle
+		{
+			readonly get => (IntPtr)m_ArrayHandleAddress;
+			set => m_ArrayHandleAddress = value;
+		}
 
 		public int Length => m_NativeLength;
 

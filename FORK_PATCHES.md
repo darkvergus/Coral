@@ -99,3 +99,22 @@ context uses, is then loaded once, and every context sees the same types.
   whether something still holds an unloaded context's assemblies.
   `AssemblyLoadContext::GetContextId` gives native code the id to ask with. Ids are name hashes, so
   creating a context forgets an unloaded one of the same name.
+
+## Browser build (2026-12-28)
+
+A game in a browser has no hostfxr: the page starts the .NET runtime, which holds every assembly
+from the beginning, and the native code runs inside it as WebAssembly (32-bit pointers).
+
+- `HostSettings::FindFunction` gives Coral the `[UnmanagedCallersOnly]` methods it otherwise asks
+  hostfxr for. Everything that uses hostfxr is behind `__EMSCRIPTEN__` in `HostInstance.cpp` and
+  `CoralPCH.hpp`; `LoadAssemblyIntoDefaultContext` reports an error there.
+- `AssemblyLoader.cs` returns the page's copy of an assembly when it is asked to load one in a
+  browser, and loads an assembly from memory only when the page has none of that name.
+- `NativeString`, `NativeArray`, `NativeInstance` and the native `String` keep pointers in 64-bit
+  fields, so 32-bit and 64-bit builds share one layout. It is the previous layout on 64-bit.
+- `Bool32` and `ReflectionType` use a sequential layout, which .NET's interpreter and
+  ahead-of-time compiler pass by value like the native compiler does. Size and alignment are
+  unchanged.
+- The message and exception callbacks of `ManagedHost` are `delegate* unmanaged`: they are native
+  functions. The managed calling convention only worked where both are the same.
+- `SetInternalCalls` reads the fields of a class once instead of once per internal call.

@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 
@@ -100,7 +102,7 @@ public static class AssemblyLoader
 
 			int alcId = InAssemblyLoadContext.Name.GetHashCode();
 
-			if (s_AssemblyCache[alcId].TryGetValue(assemblyId, out Assembly? cachedAssembly))
+			if (s_AssemblyCache.TryGetValue(alcId, out Dictionary<int, Assembly>? contextAssemblies) && contextAssemblies.TryGetValue(assemblyId, out Assembly? cachedAssembly))
 			{
 				return cachedAssembly;
 			}
@@ -353,6 +355,11 @@ public static class AssemblyLoader
 				return -1;
 			}
 
+			if (OperatingSystem.IsBrowser())
+			{
+				return RegisterBundledAssembly(InContextId, Path.GetFileNameWithoutExtension(InAssemblyFilePath!));
+			}
+
 			if (!File.Exists(InAssemblyFilePath))
 			{
 				LogMessage($"Failed to load assembly '{InAssemblyFilePath}', file not found.", MessageLevel.Error);
@@ -429,6 +436,38 @@ public static class AssemblyLoader
 		}
 	}
 
+	private static int RegisterBundledAssembly(int InContextId, string InName)
+	{
+		return RegisterAssembly(InContextId, Assembly.Load(new AssemblyName(InName)));
+	}
+
+	private static Assembly? FindBundledAssembly(string InName)
+	{
+		try
+		{
+			return Assembly.Load(new AssemblyName(InName));
+		}
+		catch (FileNotFoundException)
+		{
+			return null;
+		}
+	}
+
+	private static int RegisterAssembly(int InContextId, Assembly InAssembly)
+	{
+		int assemblyId = InAssembly.GetName().Name!.GetHashCode();
+		s_AssemblyCache[InContextId][assemblyId] = InAssembly;
+		s_LastLoadStatus = AssemblyLoadStatus.Success;
+		return assemblyId;
+	}
+
+	private static unsafe string ReadAssemblyName(byte* InData, long InLength)
+	{
+		using PEReader reader = new(InData, (int)InLength);
+		MetadataReader metadata = reader.GetMetadataReader();
+		return metadata.GetString(metadata.GetAssemblyDefinition().Name);
+	}
+
 	private static byte[]? ReadSymbols(string symbolsPath)
 	{
 		try
@@ -450,6 +489,13 @@ public static class AssemblyLoader
 	{
 		try
 		{
+			if (OperatingSystem.IsBrowser())
+			{
+				string name = ReadAssemblyName(data, dataLength);
+				using UnmanagedMemoryStream stream = new(data, dataLength);
+				return RegisterAssembly(InContextId, FindBundledAssembly(name) ?? AssemblyLoadContext.Default.LoadFromStream(stream));
+			}
+
 			if (!s_AssemblyContexts.TryGetValue(InContextId, out AssemblyLoadContext? alc))
 			{
 				LogMessage($"Failed to load assembly, couldn't find AssemblyLoadContext with id {InContextId}.", MessageLevel.Error);

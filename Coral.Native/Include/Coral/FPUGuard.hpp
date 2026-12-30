@@ -35,6 +35,9 @@ namespace Coral {
 		FPUGuard()  { CORAL_FXSAVE(State); }
 		~FPUGuard() { CORAL_FXRSTOR(State); }
 #endif
+#if !CORAL_HAS_FXSAVE
+		FPUGuard() {}
+#endif
 		FPUGuard(const FPUGuard&) = delete;
 		FPUGuard& operator=(const FPUGuard&) = delete;
 	};

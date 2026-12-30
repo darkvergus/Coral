@@ -26,8 +26,8 @@ namespace Coral {
 		const UCChar* Data() const { return m_String; }
 
 	public:
-		UCChar* m_String = nullptr;
-		[[maybe_unused]] Bool32 m_IsDisposed = false; // NOTE(Peter): Required for the layout to match the C# NativeString struct, unused in C++
+		alignas(8) UCChar* m_String = nullptr;
+		[[maybe_unused]] alignas(8) Bool32 m_IsDisposed = false; // NOTE(Peter): Required for the layout to match the C# NativeString struct, unused in C++
 	};
 
 	static_assert(offsetof(String, m_String) == 0);

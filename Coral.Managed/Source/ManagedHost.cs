@@ -6,12 +6,12 @@ namespace Coral.Managed;
 
 internal static class ManagedHost
 {
-	private static unsafe delegate*<NativeString, void> s_ExceptionCallback;
+	private static unsafe delegate* unmanaged<NativeString, void> s_ExceptionCallback;
 
-	private static unsafe delegate*<NativeString, MessageLevel, void> s_MessageCallback;
+	private static unsafe delegate* unmanaged<NativeString, MessageLevel, void> s_MessageCallback;
 
 	[UnmanagedCallersOnly]
-	private static unsafe void Initialize(delegate*<NativeString, MessageLevel, void> InMessageCallback, delegate*<NativeString, void> InExceptionCallback)
+	private static unsafe void Initialize(delegate* unmanaged<NativeString, MessageLevel, void> InMessageCallback, delegate* unmanaged<NativeString, void> InExceptionCallback)
 	{
 		s_MessageCallback = InMessageCallback;
 		s_ExceptionCallback = InExceptionCallback;

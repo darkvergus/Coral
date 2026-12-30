@@ -8,12 +8,15 @@
 
 #ifdef CORAL_WINDOWS
 	#include <ShlObj_core.h>
-#else
+#elif !defined(__EMSCRIPTEN__)
 	#include <dlfcn.h>
 #endif
 
 namespace Coral {
 
+#ifdef __EMSCRIPTEN__
+	static HostSettings::FindFunctionFn s_FindFunction = nullptr;
+#else
 	struct CoreCLRFunctions
 	{
 		hostfxr_set_error_writer_fn SetHostFXRErrorWriter = nullptr;
@@ -26,6 +29,7 @@ namespace Coral {
 		get_function_pointer_fn GetFunctionPointer = nullptr;
 	};
 	static CoreCLRFunctions s_CoreCLRFunctions;
+#endif
 
 	static MessageCallbackFn MessageCallback = nullptr;
 	static MessageLevel MessageFilter;
@@ -60,10 +64,16 @@ namespace Coral {
 		CORAL_VERIFY(!m_Initialized);
 		m_Initialized = true;
 
+#ifdef __EMSCRIPTEN__
+		s_FindFunction = InSettings.FindFunction;
+		if (!s_FindFunction)
+			return CoralInitStatus::DotNetNotFound;
+#else
 		if (!LoadHostFXR())
 		{
 			return CoralInitStatus::DotNetNotFound;
 		}
+#endif
 
 		// Setup settings
 		m_Settings = std::move(InSettings);
@@ -73,6 +83,7 @@ namespace Coral {
 		MessageCallback = m_Settings.MessageCallback;
 		MessageFilter = m_Settings.MessageFilter;
 
+#ifndef __EMSCRIPTEN__
 		s_CoreCLRFunctions.SetHostFXRErrorWriter([](const UCChar* InMessage)
 		{
 			auto message = StringHelper::ConvertWideToUtf8(InMessage);
@@ -86,6 +97,7 @@ namespace Coral {
 			MessageCallback("Failed to find Coral.Managed.dll", MessageLevel::Error);
 			return CoralInitStatus::CoralManagedNotFound;
 		}
+#endif
 
 		if (!InitializeCoralManaged())
 		{
@@ -100,7 +112,9 @@ namespace Coral {
 		TypeCache::Get().Clear();
 		m_LiveContextCount = 0;
 
+#ifndef __EMSCRIPTEN__
 		s_CoreCLRFunctions.CloseHostFXR(m_HostFXRContext);
+#endif
 	}
 	
 	AssemblyLoadContext HostInstance::CreateAssemblyLoadContext(std::string_view InName)
@@ -179,6 +193,24 @@ namespace Coral {
 			MessageCallback(InMessage, MessageLevel::Error);
 	}
 
+#ifdef __EMSCRIPTEN__
+	bool HostInstance::LoadAssemblyIntoDefaultContext(const std::filesystem::path& InAssemblyPath)
+	{
+		ReportHostError("Can't load '" + InAssemblyPath.string() + "': a browser loads every assembly when the page starts.");
+		return false;
+	}
+
+	void* HostInstance::GetDefaultContextFunction(std::string_view InTypeName, std::string_view InMethodName)
+	{
+		return s_FindFunction ? s_FindFunction(std::string(InTypeName).c_str(), std::string(InMethodName).c_str()) : nullptr;
+	}
+
+	bool HostInstance::LoadHostFXR() const
+	{
+		return true;
+	}
+
+#else
 	// Fetched on first use, so hosts that never load into the default context pay nothing.
 	static bool EnsureRuntimeDelegate(void* InHostFXRContext, hostfxr_delegate_type InType, void** OutDelegate, const char* InName)
 	{
@@ -320,9 +352,11 @@ namespace Coral {
 
 		return true;
 	}
-	
+#endif
+
 	bool HostInstance::InitializeCoralManaged()
 	{
+#ifndef __EMSCRIPTEN__
 		// Fetch load_assembly_and_get_function_pointer_fn from CoreCLR
 		{
 			auto runtimeConfigPath = std::filesystem::path(m_Settings.CoralDirectory) / "Coral.Managed.runtimeconfig.json";
@@ -353,6 +387,7 @@ namespace Coral {
 			status = s_CoreCLRFunctions.GetRuntimeDelegate(m_HostFXRContext, hdt_load_assembly_and_get_function_pointer, (void**) &s_CoreCLRFunctions.GetManagedFunctionPtr);
 			CORAL_VERIFY(status == StatusCode::Success);
 		}
+#endif
 
 		using InitializeFn = void(*)(void(*)(String, MessageLevel), void(*)(String));
 		InitializeFn coralManagedEntryPoint = nullptr;
@@ -412,7 +447,11 @@ namespace Coral {
 		s_ManagedFunctions.IsTypeSZArrayFptr = LoadCoralManagedFunctionPtr<IsTypeSZArrayFn>(CORAL_STR("Coral.Managed.TypeInterface, Coral.Managed"), CORAL_STR("IsTypeSZArray"));
 		{
 			void* isTypeInstantiable = nullptr;
+#ifdef __EMSCRIPTEN__
+			isTypeInstantiable = s_FindFunction("Coral.Managed.TypeInterface, Coral.Managed", "IsTypeInstantiable");
+#else
 			s_CoreCLRFunctions.GetManagedFunctionPtr(m_CoralManagedAssemblyPath.c_str(), CORAL_STR("Coral.Managed.TypeInterface, Coral.Managed"), CORAL_STR("IsTypeInstantiable"), CORAL_UNMANAGED_CALLERS_ONLY, nullptr, &isTypeInstantiable);
+#endif
 			s_ManagedFunctions.IsTypeInstantiableFptr = reinterpret_cast<IsTypeInstantiableFn>(isTypeInstantiable);
 		}
 		s_ManagedFunctions.GetElementTypeFptr = LoadCoralManagedFunctionPtr<GetElementTypeFn>(CORAL_STR("Coral.Managed.TypeInterface, Coral.Managed"), CORAL_STR("GetElementType"));
@@ -486,10 +525,15 @@ namespace Coral {
 	{
 		void* funcPtr = nullptr;
 
+#ifdef __EMSCRIPTEN__
+		funcPtr = s_FindFunction(InTypeName, InMethodName);
+		CORAL_VERIFY(funcPtr);
+#else
 		int status = s_CoreCLRFunctions.GetManagedFunctionPtr(InAssemblyPath.c_str(), InTypeName, InMethodName, InDelegateType, nullptr, &funcPtr);
 		if(status != StatusCode::Success || !funcPtr) {
 			CORAL_VERIFY(false);
 		}
+#endif
 
 		return funcPtr;
 	}

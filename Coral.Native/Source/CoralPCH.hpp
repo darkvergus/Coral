@@ -27,6 +27,8 @@
 #include <utility>
 
 // HostFXR / CoreCLR
+#ifndef __EMSCRIPTEN__
 #include <nethost.h>
 #include <coreclr_delegates.h>
 #include <hostfxr.h>
+#endif

@@ -3,11 +3,17 @@ using System.Runtime.InteropServices;
 
 namespace Coral.Managed.Interop
 {
-	[StructLayout(LayoutKind.Explicit, Size=16)]
+	[StructLayout(LayoutKind.Sequential, Size=16, Pack=8)]
 	public struct NativeString : IDisposable
 	{
-		[FieldOffset(0)] internal IntPtr m_NativeString;
-		[FieldOffset(8)] private Bool32 m_IsDisposed;
+		private long m_NativeStringAddress;
+		private Bool32 m_IsDisposed;
+
+		internal IntPtr m_NativeString
+		{
+			readonly get => (IntPtr)m_NativeStringAddress;
+			set => m_NativeStringAddress = value;
+		}
 
 		public void Dispose()
 		{

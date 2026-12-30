@@ -6,13 +6,19 @@ namespace Coral.Managed.Interop
 	[StructLayout(LayoutKind.Sequential, Size=16, Pack=8)]
 	public struct NativeInstance<T> : IDisposable
 	{
-		private IntPtr m_Handle;
-		private readonly IntPtr m_Unused;
+		private long m_HandleAddress;
+		private readonly long m_Unused;
+
+		private IntPtr m_Handle
+		{
+			readonly get => (IntPtr)m_HandleAddress;
+			set => m_HandleAddress = value;
+		}
 
 		private NativeInstance(IntPtr handle)
 		{
 			m_Handle = handle;
-			m_Unused = IntPtr.Zero;
+			m_Unused = 0;
 		}
 
 		public void Dispose()

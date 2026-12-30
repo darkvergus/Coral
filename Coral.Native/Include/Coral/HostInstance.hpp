@@ -23,6 +23,13 @@ namespace Coral {
 		MessageLevel MessageFilter = MessageLevel::All;
 
 		ExceptionCallbackFn ExceptionCallback = nullptr;
+
+		using FindFunctionFn = void*(*)(const char* InTypeName, const char* InMethodName);
+
+		/// <summary>
+		/// Finds an [UnmanagedCallersOnly] method when the program was started by the .NET runtime itself, as in a browser
+		/// </summary>
+		FindFunctionFn FindFunction = nullptr;
 	};
 
 	enum class CoralInitStatus
